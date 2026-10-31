@@ -56,6 +56,11 @@ _(nothing yet)_
 
 _Newest first. One entry per work session._
 
+### Oct 31 — Khalid (3)
+- Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).
+- Next: F1 data contract, F3 repo skeleton.
+- Broken / blocked: nothing.
+
 ### Oct 31 — Khalid (2)
 - Did: wrote PLAN.md (full build plan, task IDs, timeline).
 - Next: F1 data contract together, F3 repo skeleton.

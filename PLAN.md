@@ -251,7 +251,7 @@ Layout reference: the mockup (landing, explorer, method). Functional first.
 
 ## 10. Timeline
 
-Hackathon event dates and the submission deadline: **[TBD, add when announced]**.
+Hackathon dates: **Cairo local event Nov 13–14, 2026** (kickoff Fri Nov 13; judging, People's Choice pitching and closing ceremony Sat Nov 14) at Elsewedy University of Technology, 10th of Ramadan. Global hackathon Nov 14–15. Submission deadline: **[confirm with the Cairo organizers]**.
 
 ### Phase 1 · Foundations (Oct 31 → Nov 2)
 | ID | Task | Owner |
@@ -352,3 +352,43 @@ Hackathon event dates and the submission deadline: **[TBD, add when announced]**
 | Contract surprises on Nov 13 | Grab one real month early (F2) |
 | Backend free tier too small for the grid | Coarser grid (0.25°) for global, 0.1° for demo regions |
 | UI polish eats core time | Phase 5 only starts after the MVP checklist is green |
+
+---
+
+## 14. Lessons from the 2025 Global Winners (follow these)
+
+Source: the 10 projects on spaceappschallenge.org/2025/meet-the-2025-global-winners and their live sites (checked Oct 31, 2026). The closest to us is **Queñaris** (Local Impact): satellite fire detection + 20 years of vegetation history. The strongest science sites were **Resonant Exoplanets** (Best Use of Data) and **SpaceGenes+** (Best Use of Science).
+
+### 14.1 Website structure (in this order)
+1. **Hero:** one-sentence promise + 3–4 buttons: **Open the calendar · Watch demo · Presentation (PDF) · Method paper (PDF)**. (Resonant, Queñaris)
+2. **The problem:** 3 short cards. (Queñaris "The Challenge We're Solving", SpaceGenes "Why this matters")
+3. **The solution / features:** 3–6 cards, each one line.
+4. **How it works:** 3 steps for users, then the **pipeline + the list of validation tests** we run. (Resonant shows "Detection Pipeline" and "Validation Tests" side by side)
+5. **A real, validated case study:** "Río Negro, July 2026: the calendar flags it as unprecedented", compared against what CONAE reported. Resonant won Best Use of Data by showing their system matched the published K2-18b expert result: do the same.
+6. **Who it's for:** responders, scientists, land managers.
+7. **"Behind the calendar":** data sources and the **exact formulas** (percentile, z-score, conversion model) on the page. (SpaceGenes printed their score formula)
+8. **FAQ:** 4–6 questions ("Is a hotspot a fire?", "Why not just add MODIS and VIIRS?", "How current is it?", "Can I download the data?").
+9. **Team:** names, roles, photos, links. (Queñaris)
+10. The **app lives on its own pages**, not inside the landing page. (Queñaris: Map · Historical Analysis · Zone Analysis)
+
+### 14.2 The app itself
+- The calendar + map is the star; the landing page only leads to it.
+- Benchmark: Queñaris' history page is a year slider over a map plus 3 stat cards. Ours must clearly beat it: calendar + percentile + z-score + harmonization proof.
+- Every number on screen must be real or clearly marked as an example. **No animated counters that start at 0**: Queñaris' impact numbers rendered as "0" when loaded without full JS. Render the final number in the HTML.
+- Keep text readable over imagery: Resonant's hero text sat on a dark glow with weak contrast. Check 4.5:1.
+
+### 14.3 Deliverables linked from the site and the Space Apps project page
+- **Demo video:** YouTube (public or unlisted), not only Google Drive.
+- **Presentation PDF** and **method / validation PDF**, hosted with the site.
+- **GitHub repo** (make it public at submission time).
+- Space Apps project page fields, all filled: summary (what + who it helps), details (how we built it + tools, like SkySense's paragraph), **data references** (every NASA dataset with a link), project link, demo link, **AI-use disclosure**.
+
+### 14.4 Keep it alive after the event
+- Global judging happens weeks later (2025 winners were announced Dec 18). **SkySense's domain is now for sale and A Solar Tale's site didn't load when checked.**
+- Deploy on the free `*.vercel.app` domain (no expiring custom domain) and keep it up until at least the end of January.
+- If the backend sleeps or dies, the site must still work: ship a **static fallback** (precomputed JSON for the demo regions) the frontend switches to automatically.
+
+### 14.5 Tech and story
+- Winners used simple, reliable stacks (React/Vite on Vercel, Leaflet, Firebase; one landing page made in Framer). Reliability beats novelty.
+- Tell it through a person and a place: a fire manager in Río Negro, a farmer-burning season in the Nile Delta. Henry's Farm Adventures (Art & Technology) won on a human story built from NASA data.
+- Awards to aim for: **Best Use of Data**, **Best Use of Science**, **Best Use of Technology**; locally, **Local Impact** with the Nile Delta story.
