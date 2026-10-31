@@ -29,21 +29,14 @@ _Proposed split; edit it together on day one._
 
 ## Board
 
+Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
+
 ### To do
-- [ ] Data contract: FIRMS MODIS and VIIRS columns + our output formats (`contracts/`) — both
-- [ ] Mock data generator: Río Negro + Nile Delta, 2000–2026, seasonal pattern, VIIRS ~3–5× MODIS, planted July 2026 spike — Khalid
-- [ ] Frontend project setup (Next.js + MapLibre + charts) — Partner
-- [ ] Backend setup (FastAPI + DuckDB) — Khalid
-- [ ] API on mock data: `/calendar`, `/stats`, `/hotspots`, `/export` — Khalid
-- [ ] Design: name, logo, palette, fonts, wireframes — Partner
-- [ ] Map: draw polygon, bounding box, lat/lon input — Partner
-- [ ] Burning calendar heatmap (years × months), linked to map and charts — Partner
-- [ ] Anomaly + percentile panel, trend chart, hotspot details panel — Partner
-- [ ] Exports: CSV, GeoJSON, GeoTIFF — Khalid (API) + Partner (buttons)
-- [ ] Harmonization method, tested on mock data (recover the planted gap) — Khalid
-- [ ] "How we harmonized" page + data limitations page — both
-- [ ] Deploy a test version — both
-- [ ] **Nov 13:** download real FIRMS archives, clean, harmonize, switch API to real data — Khalid
+- Phase 1 (Oct 31 → Nov 2): F1 F2 F3 F4
+- Phase 2 (Nov 3 → Nov 8): D1 D2 D3 B1 B2 · U1 U2 U3 U4
+- Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
+- Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
+- Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 _(nothing yet)_
@@ -56,10 +49,17 @@ _(nothing yet)_
 - **Oct 31:** Harmonization is the core of the project; the MODIS vs VIIRS view is secondary.
 - **Oct 31:** Demo regions are Río Negro / Chile (CONAE's July 2026 case) and the Nile Delta.
 - **Oct 31:** No prediction chart, no gamification. Anomaly detection instead.
+- **Oct 31:** Global coverage: harmonized 0.1° monthly grid for anywhere; full hotspot points for demo regions, on-demand elsewhere.
+- **Oct 31:** Function first. UI polish (Higgsfield 3D scroll, tracking shots) waits until the core works on real data. globe.gl is allowed now.
 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Oct 31 — Khalid (2)
+- Did: wrote PLAN.md (full build plan, task IDs, timeline).
+- Next: F1 data contract together, F3 repo skeleton.
+- Broken / blocked: hackathon dates still unknown.
 
 ### Oct 31 — Khalid
 - Did: created repo, README, this file.
