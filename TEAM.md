@@ -32,14 +32,14 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F1 F2 F3 F4
+- Phase 1 (Oct 31 → Nov 2): F2 F3 F4
 - Phase 2 (Nov 3 → Nov 8): D1 D2 D3 B1 B2 · U1 U2 U3 U4
 - Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-_(nothing yet)_
+- F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
 
 ### Done
 - [x] Private GitHub repo + README — Khalid (Oct 31)
