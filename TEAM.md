@@ -39,9 +39,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
+_(nothing)_
 
 ### Done
+- [x] F1 data contract (`contracts/`) — Khalid (Nov 1), PR waiting for partner review
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -55,6 +56,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 1 — Khalid
+- Did: F1 data contract: `contracts/README.md`, `firms-input.md`, `grid.md` (cell_id + test vectors + strata), `data-products.md`, `api.md` (10 endpoints, AOI forms, errors, shareable URL).
+- Next: partner reviews the PR; then F3 repo skeleton / F4 cell_id implementation.
+- Broken / blocked: FIRMS column names and enum spellings are from the docs and still need checking on the first real file.
 
 ### Oct 31 — Khalid (3)
 - Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).
