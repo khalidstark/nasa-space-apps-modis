@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- H3 validation: leave-one-year-out, break test, plots, model choice (`pipeline/almatafi/harmonize/`) — Khalid (Claude), branch `khalid/h3-validation`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -51,6 +51,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
 8. H1 overpass alignment + strata — PR #8
 9. H2 conversion models + harmonized product — PR #9
+10. H3 validation + automatic model choice — PR #10
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -74,6 +75,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (9)
+- Did: H3. `validate.py` scores M0/M1/M2 by leave-one-year-out on tile × month totals and the build picks the best (M0 on mock, R² 0.976). It writes `validation.json` (contract §4), 4 charts and `validation.md`. Break test on mock: raw join 2.9× after 2012, harmonized 1.03×. Against the true fires per region: raw 1.7–11.6×, harmonized 0.97–1.02×. 150 pipeline + 90 backend tests pass.
+- Next: B3 (`/export`, `/search`, `/admin`, `/validation`). Partner: U1–U6 can use the harmonized view now.
+- Broken / blocked: nothing. Contract 1.1 additions: `validation.json` gets `unit_of_scoring`, `by_metric`, `mock_truth`.
 
 ### Nov 2 — Khalid (8)
 - Did: H2. `python -m almatafi.harmonize` fits M0/M1/M2 per stratum, pass, step and metric, and writes `harmonized_monthly.parquet` and `models.parquet`, with a mass factor so converted totals keep the fires MODIS can't see. On mock, against the true fires: the raw stitched series jumps 1.9–12.6× at 2012, the harmonized one stays at 0.95–1.11× in all 6 regions. The backend's harmonized view works now: Río Negro Jul 2026 is z 6.7 against 25 baseline years. 141 pipeline tests pass.

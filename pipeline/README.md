@@ -91,7 +91,7 @@ The run report (`data/reports/grid_*.json`) says how many points each filter rem
 ### H2 · conversion models and the harmonized product
 
 ```
-uv run python -m almatafi.harmonize [--model M0|M1|M2]   # → data/harmonized/ (10 s on the full mock)
+uv run python -m almatafi.harmonize      # → data/harmonized/ + data/validation/ (15 s on the full mock)
 ```
 
 - **Models** (`models.py`), fitted per stratum and pass, for every step and both metrics:
@@ -115,3 +115,25 @@ uv run python -m almatafi.harmonize [--model M0|M1|M2]   # → data/harmonized/ 
   Day and night are converted separately, then summed.
 - **Outputs:** `harmonized_monthly.parquet` (metadata: `covered_start`, `covered_end`, `model`, `data_version`) and `models.parquet` (every fit; `r2_cv` from leave-one-year-out for the chosen model).
 - **On the mock**, against the true fires: the raw stitched series (MODIS before 2012, VIIRS after) jumps 1.9–12.6× at 2012. The harmonized series stays at 0.95–1.11× in all 6 regions.
+
+### H3 · validation (`almatafi/harmonize/validate.py`)
+
+`python -m almatafi.harmonize` validates first, then builds with the best model (`--model auto`, the default; or force `M0`/`M1`/`M2`). It writes `data/validation/`:
+
+- **`validation.json`** (`data-products.md` §4, read by `GET /api/validation`):
+  - leave-one-year-out on the Aqua → S-NPP overlap for each model, scored on 10° tile × month totals (what an area calendar shows);
+  - the 2012 break test (mean after ÷ mean before, Pettitt p) for the raw join vs the harmonized series;
+  - annual series, a scatter sample, strata counts.
+  - Additions: `by_metric.fire_days`, and on mock data `mock_truth`, the 2012 jump per region measured against the true fires.
+- **Charts:** `series.png`, `scatter.png`, `models.png`, `residual_map.png`.
+- **`validation.md`:** a short report; R6 turns the real-data version into `docs/validation.md`.
+
+On the full mock:
+
+| Model | Held-out R² |
+|---|---|
+| **M0 (chosen)** | **0.976** |
+| M2 | 0.971 |
+| M1 | 0.966 |
+
+The 2012 jump against the true fires is 1.7–11.6× for the raw join and 0.97–1.02× harmonized.
