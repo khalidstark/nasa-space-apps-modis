@@ -121,3 +121,21 @@ def test_main_exits_on_a_refused_bundle(monkeypatch, data):
     with pytest.raises(SystemExit) as e:
         main()
     assert e.value.code == 1
+
+
+def test_failures_never_log_the_url_token(monkeypatch, data, capsys):
+    import app.bootstrap as bootstrap
+    secret = "https://bucket.example.org/almatafi.tar.gz?X-Amz-Signature=SECRET123"
+
+    def fail(*a, **k):
+        raise httpx.HTTPStatusError("boom " + secret, request=httpx.Request("GET", secret),
+                                    response=httpx.Response(403, request=httpx.Request("GET", secret)))
+
+    monkeypatch.setattr(bootstrap, "install", fail)
+    monkeypatch.setenv("ALMATAFI_DATA_URL", secret)
+    monkeypatch.setenv("ALMATAFI_DATA_SHA256", "0" * 64)
+    monkeypatch.setenv("ALMATAFI_DATA_DIR", str(data))
+    with pytest.raises(SystemExit):
+        main()
+    err = capsys.readouterr().err
+    assert "SECRET123" not in err and "HTTP 403 from bucket.example.org" in err

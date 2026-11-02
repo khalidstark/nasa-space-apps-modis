@@ -70,6 +70,18 @@ def install(url: str, sha256: str, data_dir: Path, transport: httpx.BaseTranspor
     return True
 
 
+def _describe(e: Exception, url: str) -> str:
+    """A log line without the bundle URL's path or query, which may hold an access token."""
+    host = httpx.URL(url).host if url.startswith(("http://", "https://")) else "?"
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"HTTP {e.response.status_code} from {host}"
+    if isinstance(e, httpx.HTTPError):
+        return f"{type(e).__name__} while downloading from {host}"
+    if isinstance(e, BundleError):
+        return str(e)  # our own messages never include the URL
+    return type(e).__name__
+
+
 def main() -> None:
     url = os.environ.get("ALMATAFI_DATA_URL", "").strip()
     data_dir = Path(os.environ.get("ALMATAFI_DATA_DIR", "data"))
@@ -79,7 +91,7 @@ def main() -> None:
     try:
         changed = install(url, os.environ.get("ALMATAFI_DATA_SHA256", ""), data_dir)
     except (BundleError, httpx.HTTPError, tarfile.TarError, OSError) as e:
-        print(f"bootstrap: data bundle refused: {e}", file=sys.stderr, flush=True)
+        print(f"bootstrap: data bundle refused: {_describe(e, url)}", file=sys.stderr, flush=True)
         sys.exit(1)
     print("bootstrap: data bundle installed" if changed else "bootstrap: data bundle already installed", flush=True)
 
