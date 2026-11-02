@@ -29,6 +29,11 @@ router = APIRouter(prefix="/api")
 
 MAX_BANDS = 120
 MAX_CSV_ROWS = 5_000_000
+# 30M float32 pixels ≈ 120 MB in memory: a 5M km² AOI with 120 monthly bands fits easily;
+# a multi-part AOI spread across continents does not.
+MAX_TIFF_PIXELS = 30_000_000
+# Point exports are built in memory; a year of a 500k km² area in a busy fire region stays under this.
+MAX_EXPORT_POINTS = 200_000
 NODATA = -1.0
 FORMATS = {"hotspots": ("csv", "geojson"), "calendar": ("csv", "json"), "grid": ("geotiff", "csv")}
 CONTENT_TYPES = {"csv": "text/csv; charset=utf-8", "geojson": "application/geo+json",
@@ -98,6 +103,9 @@ def export(body: ExportRequest, request: Request):
 def _hotspots(body: ExportRequest, request: Request) -> Response:
     start, end = _date_arg(body.start, "start"), _date_arg(body.end, "end")
     df, aoi = hotspot_frame(request, body.aoi, start, end, body.sensors, body.include_filtered)
+    if len(df) > MAX_EXPORT_POINTS:
+        raise ApiError(422, "too_large", f"{len(df):,} points; exports are limited to {MAX_EXPORT_POINTS:,}. "
+                       "Narrow the dates or the area.", {"points": len(df), "limit_points": MAX_EXPORT_POINTS})
     features = [feature(r) for r in df.itertuples(index=False)]
     if body.format == "geojson":
         doc = {"type": "FeatureCollection", "features": features, "total": len(features),
@@ -181,6 +189,11 @@ def _geotiff(aoi, ids: np.ndarray, layers: dict, tags: dict) -> bytes:
     rows, cols = ids // cells.N_COLS, ids % cells.N_COLS
     r0, r1, c0, c1 = int(rows.min()), int(rows.max()), int(cols.min()), int(cols.max())
     height, width = r1 - r0 + 1, c1 - c0 + 1
+    pixels = height * width * len(layers)
+    if pixels > MAX_TIFF_PIXELS:
+        raise ApiError(422, "too_large", "This area's extent is too large for one GeoTIFF; export a smaller or "
+                       "more compact area, fewer months, or aggregate: sum.",
+                       {"pixels": pixels, "limit_pixels": MAX_TIFF_PIXELS})
     # Exact edges: (index − offset) / 10 avoids drift from adding 0.1 repeatedly.
     transform = from_origin((c0 - 1800) / 10, (r1 + 1 - 900) / 10, 0.1, 0.1)
     data = np.full((len(layers), height, width), NODATA, dtype=np.float32)

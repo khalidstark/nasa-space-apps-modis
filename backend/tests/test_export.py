@@ -180,3 +180,25 @@ def test_validation_endpoint(client, data, tmp_path):
     assert v == json.loads((data / "validation" / "validation.json").read_text())
     r = TestClient(create_app(Settings(data_dir=tmp_path, today=TODAY))).get("/api/validation")
     assert r.status_code == 503 and r.json()["error"]["details"] == {"dataset": "validation"}
+
+
+# --- security review fixes
+
+def test_geotiff_pixel_cap(client):
+    # Two small boxes on different continents: tiny area, huge extent (about 720 × 1,020 cells).
+    spread = {"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": [
+        [[[31.0, 30.5], [31.6, 30.5], [31.6, 31.2], [31.0, 31.2], [31.0, 30.5]]],
+        [[[-70.0, -41.0], [-69.4, -41.0], [-69.4, -40.3], [-70.0, -40.3], [-70.0, -41.0]]]]}}
+    ok = _export(client, aoi=spread, what="grid", format="csv", start="2025-01", end="2025-12")
+    assert ok.status_code == 200  # CSV only lists the AOI's cells
+    r = _export(client, aoi=spread, what="grid", format="geotiff", start="2016-01", end="2025-12",
+                aggregate="monthly")  # 120 bands → ~88M pixels
+    assert r.status_code == 422 and r.json()["error"]["code"] == "too_large"
+    assert r.json()["error"]["details"]["pixels"] > 30_000_000
+
+
+def test_hotspot_export_point_cap(client, monkeypatch):
+    import app.export as export
+    monkeypatch.setattr(export, "MAX_EXPORT_POINTS", 10)
+    r = _export(client, aoi=BOX, what="hotspots", format="csv", start="2026-10-01", end="2026-10-31")
+    assert r.status_code == 422 and r.json()["error"]["details"]["limit_points"] == 10
