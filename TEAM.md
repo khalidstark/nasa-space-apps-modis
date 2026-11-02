@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- B1 FastAPI skeleton + /health + AOI parsing (`backend/`) — Khalid (Claude), branch `khalid/b1-api-skeleton`
 
 ### Done
+- [x] B1 FastAPI skeleton + /health + /regions + AOI parsing — Khalid (Nov 2), PR waiting for partner review (merge after D3)
 - [x] D3 grid: detections + fire_days, coverage, static mask — Khalid (Nov 2), PR waiting for partner review (merge after D2)
 - [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
 - [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
@@ -60,6 +60,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (5)
+- Did: B1. `backend/` FastAPI app with `/api/health`, `/api/regions`, the api.md error format, `meta`, CORS and settings. `app/aoi.py` turns all 5 AOI forms into one polygon with validation, geodesic area (whole Earth = 510.066M km², matches WGS84), cells by centre with the coarse fallback, antimeridian splitting and polar caps. 37 backend tests pass, and a real uvicorn run answers.
+- Next: B2 `/calendar`, `/stats`, `/hotspots` on mock.
+- Broken / blocked: admin AOIs read `data/admin/*.geojson`, which stays empty until B3 downloads geoBoundaries. AOI area uses the WGS84 ellipsoid, so one equator cell is 123.09 km² vs 123.64 km² in grid.md (sphere): expected, 0.4%.
 
 ### Nov 2 — Khalid (4)
 - Did: D3. `python -m almatafi.grid` builds `grid_monthly`, `coverage` and `static_mask` with DuckDB (full mock: 775k points → 237k rows in 0.7 s). Finds the Delta's 2 static sources and shows the planted S-NPP outage (25/31 days in Jul 2022, 21/31 in Aug). MODIS threshold is a flag (30 vs 50). 110 tests pass.

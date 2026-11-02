@@ -1,0 +1,252 @@
+"""Area of interest: request shapes, validation, area and grid cells.
+
+Implements api.md §1.1 and grid.md §5. Every AOI form becomes one shapely (Multi)Polygon
+in lon/lat, split at the antimeridian, with its geodesic area and the 0.1° cells inside.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Literal, Union
+
+import numpy as np
+import shapely
+from shapely import affinity
+from pydantic import BaseModel, Field
+from pyproj import Geod
+from shapely.geometry import MultiPolygon, Polygon, box
+from shapely.validation import explain_validity
+
+from almatafi import cells
+
+from app.errors import ApiError
+
+GEOD = Geod(ellps="WGS84")
+MAX_VERTICES = 2000
+MAX_RADIUS_KM = 500
+CIRCLE_POINTS = 128
+COARSE_MIN_CELLS = 4  # fewer cell centres than this → use touching cells and warn
+WORLD = box(-180, -90, 180, 90)
+
+# Area limits per use (api.md §1.1).
+LIMIT_GRID_KM2 = 5_000_000
+LIMIT_POINTS_KM2 = 500_000
+
+
+class PolygonAoi(BaseModel):
+    type: Literal["polygon"]
+    geometry: dict
+
+
+class BboxAoi(BaseModel):
+    type: Literal["bbox"]
+    bbox: list[float] = Field(min_length=4, max_length=4)
+
+
+class PointAoi(BaseModel):
+    type: Literal["point"]
+    lat: float
+    lon: float
+    radius_km: float
+
+
+class AdminAoi(BaseModel):
+    type: Literal["admin"]
+    admin_id: str
+
+
+class RegionAoi(BaseModel):
+    type: Literal["region"]
+    region_id: str
+
+
+Aoi = Annotated[Union[PolygonAoi, BboxAoi, PointAoi, AdminAoi, RegionAoi], Field(discriminator="type")]
+
+
+@dataclass
+class ResolvedAoi:
+    geometry: Polygon | MultiPolygon   # within ±180 / ±90, split at the antimeridian
+    area_km2: float
+    bbox: list[float]                  # [west, south, east, north]; west > east when it crosses 180°
+    cell_ids: np.ndarray               # int32, sorted
+    coarse_warning: bool
+
+    def meta(self) -> dict:
+        return {"area_km2": round(self.area_km2, 1), "cells": int(self.cell_ids.size),
+                "bbox": [round(v, 4) for v in self.bbox], "coarse_warning": self.coarse_warning}
+
+    def check_area(self, limit_km2: float, what: str) -> None:
+        if self.area_km2 > limit_km2:
+            raise ApiError(422, "too_large",
+                           f"Area is {self.area_km2:,.0f} km²; the limit for {what} is {limit_km2:,.0f} km².",
+                           {"area_km2": round(self.area_km2, 1), "limit_km2": limit_km2})
+
+
+def _invalid(message: str, **details) -> ApiError:
+    return ApiError(422, "invalid_aoi", message, details)
+
+
+class AdminStore:
+    """Admin boundaries from data/admin/*.geojson (filled by B3 from geoBoundaries)."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self._shapes: dict[str, dict] | None = None
+
+    def get(self, admin_id: str) -> dict | None:
+        if self._shapes is None:
+            self._shapes = {}
+            for path in sorted(self.folder.glob("*.geojson")) if self.folder.exists() else []:
+                for f in json.loads(path.read_text())["features"]:
+                    self._shapes[f["properties"]["admin_id"]] = f["geometry"]
+        return self._shapes.get(admin_id)
+
+
+def _unwrap_ring(coords) -> list[tuple[float, float]]:
+    """Make longitudes continuous along the ring, so a shape drawn across 180° stays one piece."""
+    out, shift, prev = [], 0.0, None
+    for x, y, *_ in coords:
+        if prev is not None:
+            while x + shift - prev > 180:
+                shift -= 360
+            while x + shift - prev < -180:
+                shift += 360
+        prev = x + shift
+        out.append((prev, y))
+    return out
+
+
+def _wrap(geom) -> Polygon | MultiPolygon:
+    """Fold a lon/lat shape that runs past ±180 back into the world, split at the antimeridian."""
+    parts = [shapely.intersection(affinity.translate(geom, xoff=dx), WORLD) for dx in (-360, 0, 360)]
+    merged = shapely.union_all([p for p in parts if not p.is_empty])
+    polys = [g for g in getattr(merged, "geoms", [merged]) if isinstance(g, Polygon) and not g.is_empty]
+    return polys[0] if len(polys) == 1 else MultiPolygon(polys)
+
+
+def _rfc7946_bbox(unwrapped) -> list[float]:
+    w, s, e, n = unwrapped.bounds
+    if e - w >= 360:
+        return [-180.0, s, 180.0, n]
+    norm = lambda x: ((x + 180) % 360) - 180 if not -180 <= x <= 180 else x  # noqa: E731
+    return [norm(w), s, norm(e), n]
+
+
+def _from_geojson(geometry: dict):
+    if not isinstance(geometry, dict) or geometry.get("type") not in ("Polygon", "MultiPolygon"):
+        raise _invalid("geometry must be a GeoJSON Polygon or MultiPolygon")
+    try:
+        polys = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+        vertices = sum(len(ring) for poly in polys for ring in poly)
+        if vertices > MAX_VERTICES:
+            raise _invalid(f"Polygon has {vertices} vertices; the limit is {MAX_VERTICES}.", vertices=vertices)
+        fixed = []
+        for poly in polys:
+            rings = [_unwrap_ring(r) for r in poly]
+            if any(len(r) < 3 for r in rings):
+                raise _invalid("every ring needs at least 3 points")
+            fixed.append(Polygon(rings[0], rings[1:]))
+        geom = fixed[0] if len(fixed) == 1 else MultiPolygon(fixed)
+    except ApiError:
+        raise
+    except (KeyError, TypeError, ValueError, IndexError) as e:
+        raise _invalid(f"geometry could not be read: {e}") from None
+    _, s, _, n = geom.bounds
+    if s < -90 or n > 90:
+        raise _invalid("latitudes must be between -90 and 90")
+    if not geom.is_valid:
+        raise _invalid(f"Polygon is not valid: {explain_validity(geom)}")
+    return geom
+
+
+def _circle(lat: float, lon: float, radius_km: float):
+    if not 1 <= radius_km <= MAX_RADIUS_KM:
+        raise _invalid(f"radius_km must be between 1 and {MAX_RADIUS_KM}", radius_km=radius_km)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise _invalid("point out of range", lat=lat, lon=lon)
+    # Near a pole the circle contains the pole; use the polar cap instead.
+    reach = radius_km / 111.2
+    if lat + reach >= 90:
+        return box(lon - 180, lat - reach, lon + 180, 90)
+    if lat - reach <= -90:
+        return box(lon - 180, -90, lon + 180, lat + reach)
+    az = np.linspace(0, 360, CIRCLE_POINTS, endpoint=False)
+    xs, ys, _ = GEOD.fwd(np.full(az.size, lon), np.full(az.size, lat), az, np.full(az.size, radius_km * 1000))
+    return Polygon(_unwrap_ring(zip(xs, ys)))
+
+
+def _bbox(b: list[float]):
+    w, s, e, n = b
+    if not (-90 <= s < n <= 90 and -180 <= w <= 180 and -180 <= e <= 180) or w == e:
+        raise _invalid("bbox must be [west, south, east, north] with south < north", bbox=b)
+    return box(w, s, e + 360 if e < w else e, n)  # west > east means it crosses 180°
+
+
+def geodesic_area_km2(geom) -> float:
+    # Edges are straight lines in lon/lat (as drawn on the map and as cells are picked),
+    # so split them into 0.1° steps before measuring instead of treating them as geodesics.
+    # Measured in 90° slices: an edge spanning 360° would collapse to a point.
+    total = 0.0
+    for w in (-180, -90, 0, 90):
+        part = shapely.segmentize(shapely.intersection(geom, box(w, -90, w + 90, 90)), 0.1)
+        for g in getattr(part, "geoms", [part]):
+            if isinstance(g, Polygon) and not g.is_empty:
+                total += abs(GEOD.geometry_area_perimeter(g)[0])
+    return total / 1e6
+
+
+def _grid_window(poly: Polygon):
+    w, s, e, n = poly.bounds
+    r0, r1 = cells.cell_row(max(s, -90)), cells.cell_row(min(n, 90))
+    c0, c1 = cells.cell_col(max(w, -180)), cells.cell_col(min(e, 180))
+    rows, cols = np.meshgrid(np.arange(r0, r1 + 1), np.arange(c0, c1 + 1), indexing="ij")
+    rows, cols = rows.ravel(), cols.ravel()
+    lat = (2 * rows + 1 - 1800) / 20
+    lon = (2 * cols + 1 - 3600) / 20
+    return (rows * cells.N_COLS + cols).astype(np.int32), lon, lat
+
+
+def cells_in(geom) -> tuple[np.ndarray, bool]:
+    """Cells whose centre is inside; if fewer than 4, the cells it touches (grid.md §5)."""
+    shapely.prepare(geom)
+    windows = [_grid_window(p) for p in getattr(geom, "geoms", [geom])]
+    inside = [ids[shapely.contains_xy(geom, lon, lat)] for ids, lon, lat in windows]
+    ids = np.unique(np.concatenate(inside))
+    if ids.size >= COARSE_MIN_CELLS:
+        return ids, False
+    touched = []
+    for ids_w, lon, lat in windows:
+        boxes = shapely.box(lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05)
+        hit = shapely.intersects(geom, boxes) & ~shapely.touches(geom, boxes)
+        touched.append(ids_w[hit])
+    return np.unique(np.concatenate(touched)), True
+
+
+def resolve(aoi, regions: dict, admin: AdminStore) -> ResolvedAoi:
+    if isinstance(aoi, PolygonAoi):
+        raw = _from_geojson(aoi.geometry)
+    elif isinstance(aoi, BboxAoi):
+        raw = _bbox(aoi.bbox)
+    elif isinstance(aoi, PointAoi):
+        raw = _circle(aoi.lat, aoi.lon, aoi.radius_km)
+    elif isinstance(aoi, RegionAoi):
+        if aoi.region_id not in regions:
+            raise ApiError(404, "not_found", f"Unknown region_id '{aoi.region_id}'.", {"region_id": aoi.region_id})
+        raw = _from_geojson(regions[aoi.region_id]["geometry"])
+    elif isinstance(aoi, AdminAoi):
+        geometry = admin.get(aoi.admin_id)
+        if geometry is None:
+            raise ApiError(404, "not_found", f"Unknown admin_id '{aoi.admin_id}'.", {"admin_id": aoi.admin_id})
+        raw = _from_geojson(geometry)
+    else:  # pragma: no cover - pydantic only lets the five forms through
+        raise _invalid("unknown aoi type")
+
+    geom = _wrap(raw)
+    area = geodesic_area_km2(geom)
+    if geom.is_empty or area <= 0:
+        raise _invalid("Area is empty.")
+    ids, coarse = cells_in(geom)
+    return ResolvedAoi(geom, area, _rfc7946_bbox(raw), ids, coarse)
+
