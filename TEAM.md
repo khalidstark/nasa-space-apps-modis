@@ -35,12 +35,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 1 (Oct 31 → Nov 2): F2 F3
 - Phase 2 (Nov 3 → Nov 8): U1 U2 U3 U4
 - Phase 3 (Nov 9 → Nov 12): U5 U6 · I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
-- Extra, queued by Khalid: X5 FIRMS download tool (R1 prep, tested on fakes only), X6 `/nrt` live layer (R4, tested on fakes only), X7 OpenAPI snapshot + contract 1.1 notes
+- Extra, queued by Khalid: X6 `/nrt` live layer (R4, tested on fakes only), X7 OpenAPI snapshot + contract 1.1 notes
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X4 mock fidelity: match the real FIRMS files (NRT tail, per-satellite VIIRS files, NOAA-21 start) — Khalid
+- X5 FIRMS download tool (R1 prep, tested on fakes only) — Khalid
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -59,6 +59,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 14. X1 CI (GitHub Actions + lockfiles) — PR #14
 15. X2 backend deploy setup (Docker + Render) — PR #15
 16. X3 demo-region cache — PR #16
+17. X4 mock fidelity (real FIRMS layout) — PR #17
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
