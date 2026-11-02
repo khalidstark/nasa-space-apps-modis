@@ -1,0 +1,181 @@
+"""Clean points → monthly 0.1° grid per platform, coverage table and static-source mask.
+
+Implements contracts/data-products.md §2. DuckDB streams the Parquet files, so the
+same code works on the real global archive without loading it into memory.
+
+    python -m almatafi.grid [--clean data/clean] [--out data/grid] [--modis-min-confidence 30]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+REPO = Path(__file__).resolve().parents[2]
+
+STATIC_MIN_MONTHS = 6  # a cell is masked when type 2 shows up in this many distinct months
+
+GRID_SCHEMA = pa.schema([
+    ("cell_id", pa.int32()),
+    ("year", pa.int16()),
+    ("month", pa.int8()),
+    ("platform", pa.string()),
+    ("daynight", pa.string()),
+    ("detections", pa.int32()),
+    ("fire_days", pa.int16()),
+    ("frp_sum", pa.float32()),
+])
+COVERAGE_SCHEMA = pa.schema([
+    ("platform", pa.string()),
+    ("year", pa.int16()),
+    ("month", pa.int8()),
+    ("observed_days", pa.int8()),
+])
+MASK_SCHEMA = pa.schema([("cell_id", pa.int32()), ("months_flagged", pa.int16())])
+
+
+def _connect(clean: Path) -> duckdb.DuckDBPyConnection:
+    files = sorted(clean.glob("sensor=*/year=*/*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"no clean points under {clean}; run almatafi.ingest first")
+    con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")  # so CAST(timestamptz AS DATE) is the UTC day
+    con.execute(f"""
+        CREATE VIEW pts AS
+        SELECT * FROM read_parquet('{clean.as_posix()}/sensor=*/year=*/*.parquet', hive_partitioning = true)
+    """)
+    return con
+
+
+def data_version_of(clean: Path) -> str:
+    """The clean points' data_version (the newest one if a run mixed several)."""
+    versions = {pq.read_schema(f).metadata.get(b"data_version", b"").decode()
+                for f in clean.glob("sensor=*/year=*/*.parquet")}
+    return max(versions - {""}, default="unknown")
+
+
+def static_mask(con) -> pa.Table:
+    return con.sql(f"""
+        SELECT cell_id, COUNT(DISTINCT year * 100 + month) AS months_flagged
+        FROM pts WHERE fire_type = 2
+        GROUP BY cell_id HAVING months_flagged >= {STATIC_MIN_MONTHS}
+        ORDER BY cell_id
+    """).to_arrow_table()
+
+
+def keep_filter(modis_min_confidence: int) -> str:
+    """The harmonization filter (PLAN.md §5.2) as SQL over `pts`; needs a `mask` table."""
+    return f"""
+        CASE WHEN sensor = 'MODIS' THEN confidence_pct >= {int(modis_min_confidence)}
+             ELSE confidence_class <> 'low' END
+        AND (fire_type IS NULL OR fire_type = 0)
+        AND cell_id NOT IN (SELECT cell_id FROM mask)
+    """
+
+
+def grid_monthly(con, modis_min_confidence: int) -> pa.Table:
+    return con.sql(f"""
+        SELECT cell_id, year, month, platform, daynight,
+               COUNT(*) AS detections,
+               COUNT(DISTINCT CAST(acq_datetime_utc AS DATE)) AS fire_days,
+               SUM(frp) AS frp_sum
+        FROM pts WHERE {keep_filter(modis_min_confidence)}
+        GROUP BY ALL
+        ORDER BY year, month, cell_id, platform, daynight
+    """).to_arrow_table()
+
+
+def coverage(con) -> pa.Table:
+    """Days each platform was observing, per month.
+
+    A day counts when the platform has at least one hotspot anywhere, before any
+    filtering. On the global archive that is every day the satellite worked. On a
+    small area, quiet days would look unobserved, so build coverage from global data.
+    """
+    return con.sql("""
+        SELECT platform, year, month, COUNT(DISTINCT CAST(acq_datetime_utc AS DATE)) AS observed_days
+        FROM pts GROUP BY ALL ORDER BY platform, year, month
+    """).to_arrow_table()
+
+
+def drop_counts(con, modis_min_confidence: int) -> dict:
+    """How many points each filter removes, for the report. Checked in this order."""
+    rows = con.sql(f"""
+        SELECT CASE
+            WHEN NOT CASE WHEN sensor = 'MODIS' THEN confidence_pct >= {int(modis_min_confidence)}
+                          ELSE confidence_class <> 'low' END THEN 'low_confidence'
+            WHEN NOT (fire_type IS NULL OR fire_type = 0) THEN 'not_vegetation'
+            WHEN cell_id IN (SELECT cell_id FROM mask) THEN 'static_mask'
+            ELSE 'kept' END AS reason,
+            COUNT(*) FROM pts GROUP BY reason
+    """).fetchall()
+    counts = {"low_confidence": 0, "not_vegetation": 0, "static_mask": 0, "kept": 0}
+    counts.update(dict(rows))
+    return counts
+
+
+def _write(table: pa.Table, schema: pa.Schema, path: Path, data_version: str) -> None:
+    table = table.select(schema.names).cast(schema)
+    meta = {b"data_version": data_version.encode()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(table.replace_schema_metadata(meta), path)
+
+
+def build(clean: Path, out: Path, reports: Path, modis_min_confidence: int = 30) -> dict:
+    con = _connect(clean)
+    data_version = data_version_of(clean)
+
+    mask = static_mask(con)
+    con.register("mask", mask)
+    grid = grid_monthly(con, modis_min_confidence)
+    cov = coverage(con)
+
+    _write(mask, MASK_SCHEMA, out / "static_mask.parquet", data_version)
+    _write(grid, GRID_SCHEMA, out / "grid_monthly.parquet", data_version)
+    _write(cov, COVERAGE_SCHEMA, out / "coverage.parquet", data_version)
+
+    run_id = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    report = {
+        "run_id": run_id,
+        "data_version": data_version,
+        "modis_min_confidence": modis_min_confidence,
+        "points": drop_counts(con, modis_min_confidence),
+        "grid_rows": grid.num_rows,
+        "cells_with_fire": len(set(grid.column("cell_id").to_pylist())),
+        "masked_cells": mask.num_rows,
+        "coverage_rows": cov.num_rows,
+        "outputs": [str(out / n) for n in ("grid_monthly.parquet", "coverage.parquet", "static_mask.parquet")],
+    }
+    reports.mkdir(parents=True, exist_ok=True)
+    path, i = reports / f"grid_{run_id}.json", 1
+    while path.exists():
+        i += 1
+        path = reports / f"grid_{run_id}-{i}.json"
+    report["report_path"] = str(path)
+    path.write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description="Aggregate clean points into the monthly 0.1° grid.")
+    ap.add_argument("--clean", type=Path, default=REPO / "data" / "clean")
+    ap.add_argument("--out", type=Path, default=REPO / "data" / "grid")
+    ap.add_argument("--reports", type=Path, default=REPO / "data" / "reports")
+    ap.add_argument("--modis-min-confidence", type=int, default=30, help="PLAN.md §5.2: test 30 vs 50")
+    args = ap.parse_args(argv)
+    r = build(args.clean, args.out, args.reports, args.modis_min_confidence)
+    p = r["points"]
+    print(f"{p['kept']:,} points gridded into {r['grid_rows']:,} rows over {r['cells_with_fire']:,} cells; "
+          f"left out: {p['low_confidence']:,} low confidence, {p['not_vegetation']:,} non-vegetation, "
+          f"{p['static_mask']:,} in {r['masked_cells']} static cells")
+    print(f"report: {r['report_path']}")
+
+
+if __name__ == "__main__":
+    main()

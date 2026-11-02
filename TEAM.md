@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- D3 grid: detections + fire_days, coverage, static mask — Khalid (Claude), branch `khalid/d3-grid`
 
 ### Done
+- [x] D3 grid: detections + fire_days, coverage, static mask — Khalid (Nov 2), PR waiting for partner review (merge after D2)
 - [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
 - [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
 - [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
@@ -59,6 +59,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (4)
+- Did: D3. `python -m almatafi.grid` builds `grid_monthly`, `coverage` and `static_mask` with DuckDB (full mock: 775k points → 237k rows in 0.7 s). Finds the Delta's 2 static sources and shows the planted S-NPP outage (25/31 days in Jul 2022, 21/31 in Aug). MODIS threshold is a flag (30 vs 50). 110 tests pass.
+- Next: B1 FastAPI skeleton + AOI parsing, B2 endpoints.
+- Broken / blocked: coverage counts a day as observed when the platform has any hotspot anywhere. Correct for the global archive; on small areas (and the mock) quiet days look unobserved. Build coverage from global data in R3.
 
 ### Nov 2 — Khalid (3)
 - Did: D2. `python -m almatafi.ingest FILES…` cleans FIRMS CSVs into GeoParquet points (`data/clean/sensor=…/year=…/`) and writes an ingest report. It reproduces the mock's `messy/expected_report.json` exactly, keeps all 875k clean mock rows (5 s), and geopandas reads the output as WGS84 points. 97 tests pass.
