@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- D2 ingest → clean → GeoParquet (`pipeline/`) — Khalid (Claude), branch `khalid/d2-ingest-clean`
 
 ### Done
+- [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
 - [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
 - [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
 - [x] Private GitHub repo + README — Khalid (Oct 31)
@@ -58,6 +58,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (3)
+- Did: D2. `python -m almatafi.ingest FILES…` cleans FIRMS CSVs into GeoParquet points (`data/clean/sensor=…/year=…/`) and writes an ingest report. It reproduces the mock's `messy/expected_report.json` exactly, keeps all 875k clean mock rows (5 s), and geopandas reads the output as WGS84 points. 97 tests pass.
+- Contract fixes to agree on (firms-input / data-products 1.1): `acq_datetime_utc` must be `timestamp[ms]` because Parquet has no seconds unit; a new drop key `bad_value` for unreadable confidence, brightness, scan, track or type; `point_id` text format pinned (shortest float text, ISO time with Z).
+- Next: D3 grid (detections + fire_days, coverage, static mask).
+- Broken / blocked: nothing. One run holds its input in memory, so the real global archive should be ingested one year at a time.
 
 ### Nov 2 — Khalid (2)
 - Did: D1. `python -m almatafi.mock` writes 26 years of FIRMS-format CSVs for 6 regions (875k rows, 75 MB, 6 s), plus truth tables, messy test files with their expected ingest report, and a manifest. Planted: Río Negro Jul 2026 outbreak, Nile Delta Oct 2026 above normal, S-NPP outage Jul–Aug 2022. Same seed gives byte-identical files. Also `almatafi/platforms.py` (timelines + satellite spellings) for D2 to reuse. 47 tests pass.
