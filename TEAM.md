@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X3 demo-region cache (`backend/`, `data/cache/`) — Khalid (Claude), branch `khalid/x3-demo-cache`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -57,6 +57,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 13. B3c `/admin` — PR #13
 14. X1 CI (GitHub Actions + lockfiles) — PR #14
 15. X2 backend deploy setup (Docker + Render) — PR #15
+16. X3 demo-region cache — PR #16
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -80,6 +81,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (15)
+- Did: X3. `python -m app.cache` saves the real endpoint responses per demo region (6 calendars, `/stats` for all 310 months, the showcase month's hotspots) plus `validation.json` and an index in `data/cache/`: 1.7 MB, 8 s on mock. The Docker image builds it; a real data bundle without its own cache drops the mock one. Also fixed a security finding in X2 (bundle URL tokens kept out of logs) and made the image's data stage reuse the API environment, adding only matplotlib. 169 backend tests pass.
+- Next: I1 with the partner: deploy the backend on Render (Khalid's account), frontend copies `data/cache/` to its public folder as the offline fallback. From Nov 13: R1–R6.
+- Broken / blocked: nothing.
 
 ### Nov 2 — Khalid (14)
 - Did: X2. `backend/Dockerfile` builds the API with the mock data set built in (healthy, non-root, ~120 MB of memory, 1.2 GB image). `render.yaml` is a Render blueprint (free, Frankfurt). `app/bootstrap.py` swaps in a real data bundle at start-up from `ALMATAFI_DATA_URL`, checksum first. CI now also builds and smoke-tests the image. matplotlib became an optional `plots` extra of the pipeline. 161 backend tests pass.

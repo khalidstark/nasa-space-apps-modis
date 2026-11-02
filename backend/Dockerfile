@@ -22,9 +22,10 @@ RUN cd backend && uv sync --locked --no-dev
 
 FROM base AS data
 # The full mock pipeline: generate → ingest → grid → harmonize + validate (about a minute).
-# Its own environment adds matplotlib for the validation charts; the API image doesn't need it.
-ENV UV_PROJECT_ENVIRONMENT=/opt/pipeline PATH=/opt/pipeline/bin:$PATH
-RUN cd pipeline && uv sync --locked --no-dev --extra plots
+# Adds matplotlib (the pipeline's locked "plots" extra) for the validation charts; this stage
+# is thrown away, so the API image never carries it.
+RUN cd pipeline && uv export --locked --no-dev --extra plots --no-hashes --no-emit-project -o /tmp/plots.txt \
+ && uv pip install --python /opt/venv/bin/python -r /tmp/plots.txt
 RUN python -m almatafi.mock --out /data/raw/mock --messy-year 0 \
  && python -m almatafi.ingest /data/raw/mock/modis/*.csv /data/raw/mock/viirs/*.csv \
         --out /data/clean --reports /data/reports --source mock \
@@ -38,6 +39,8 @@ RUN useradd --create-home --uid 10001 app && mkdir -p /app/data && chown app /ap
 COPY --from=data --chown=app /data /app/data
 USER app
 WORKDIR /app/backend
+# Demo-region cache for the built-in data (about 10 s).
+RUN ALMATAFI_DATA_DIR=/app/data python -m app.cache
 ENV ALMATAFI_DATA_DIR=/app/data PORT=8000
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
