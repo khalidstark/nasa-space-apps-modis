@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- H3 validation: leave-one-year-out, break test, plots, model choice (`pipeline/almatafi/harmonize/`) — Khalid (Claude), branch `khalid/h3-validation`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -51,6 +51,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
 8. H1 overpass alignment + strata — PR #8
 9. H2 conversion models + harmonized product — PR #9
+10. H3 validation + automatic model choice — PR #10
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
