@@ -39,10 +39,18 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- F4 shared `cell_id` (Python + TS) — Khalid (Claude), branch `khalid/f4-cell-id`
-- B2 /calendar, /stats, /hotspots on mock (`backend/`) — Khalid (Claude), branch `khalid/b2-endpoints`
-- D1 mock FIRMS generator (`pipeline/mock/`) — Khalid (Claude), branch `khalid/d1-mock-generator`
+- (nothing)
+
+### In review (PR open, merge in this order)
+1. F1 data contract — PR #1
+2. F4 shared `cell_id` — PR #2
+3. D1 mock generator — PR #3
+4. D2 ingest → clean — PR #4
+5. D3 grid — PR #5
+6. B1 API skeleton + AOI parsing — PR #6
+7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+
+Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
 ### Done
 - [x] Private GitHub repo + README — Khalid (Oct 31)
