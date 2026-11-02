@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- B3c `/admin` geoBoundaries + admin AOIs (`backend/`) — Khalid (Claude), branch `khalid/b3c-admin`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -54,6 +54,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 10. H3 validation + automatic model choice — PR #10
 11. B3a `/export` + `/validation` — PR #11
 12. B3b `/search` — PR #12
+13. B3c `/admin` — PR #13
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -77,6 +78,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (12)
+- Did: B3c. `GET /api/admin` fetches geoBoundaries once per country and level, saves it under `data/admin/`, and makes every boundary usable as an admin AOI immediately. Downloads go only over https to geoBoundaries/GitHub hosts (redirects checked too), capped at 60 MB. Also fixed 4 security-review findings on B3a (GeoTIFF pixel cap, export point cap) and B3b (bounded simplification, rate-limit lock not held during I/O). Tested with fake servers only; nothing was downloaded. 148 backend + 150 pipeline tests pass.
+- Next: every backend task before real data is done. Next up: I1 (connect the frontend, staging deploy) with the partner, then R1–R6 from Nov 13.
+- Broken / blocked: before the demo, run `python -m app.admin EGY:1 ARG:1 CHL:1` once to prefetch the demo countries.
 
 ### Nov 2 — Khalid (11)
 - Did: B3b. `GET /api/search` proxies Nominatim per its usage policy (identifying User-Agent, ≤ 1 request/s, 24 h cache), maps results to the api.md shape, simplifies polygons to ≤ 2,000 vertices, and turns failures into 502. Tested against a fake Nominatim only; no real requests were made. 124 backend tests pass.

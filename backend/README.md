@@ -69,3 +69,12 @@ Choices the contract leaves open:
 - **Results:** `name`, `display_name`, `kind`, `centroid` `[lon, lat]`, `bbox` `[w, s, e, n]`, and `geometry` (polygons simplified to ≤ 2,000 vertices; `null` for points and lines, so the UI offers a radius).
 - **Errors:** any upstream failure becomes `502 upstream_error` with a generic message and is not cached.
 - **Settings:** `ALMATAFI_NOMINATIM_URL` (default `https://nominatim.openstreetmap.org/search`), `ALMATAFI_CONTACT`. Before the public demo, set the contact to a real email, as Nominatim asks.
+
+## Admin boundaries (B3c)
+
+`GET /api/admin?country=EGY&level=1` (levels 0–2) returns a GeoJSON FeatureCollection from geoBoundaries (gbOpen). Each feature's properties are `{admin_id, name, level, country}`; `admin_id` is the geoBoundaries `shapeID`.
+
+- **Caching:** each country and level is fetched once and saved to `data/admin/{ISO}_ADM{n}.geojson`. Fetched boundaries work right away as `{"type": "admin", "admin_id": …}` AOIs in every endpoint, and after a restart too.
+- **Safety:** downloads go only over https to geoBoundaries' or GitHub's hosts, checked on every redirect, and are capped at 60 MB. Polygons are simplified to ≤ 2,000 vertices.
+- **Errors:** unknown country → 404; upstream failure → 502.
+- **Prefetch before the demo** (no request waits for a download then): `uv run python -m app.admin EGY:1 ARG:1 CHL:1`.

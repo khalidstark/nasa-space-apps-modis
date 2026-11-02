@@ -92,19 +92,33 @@ def _invalid(message: str, **details) -> ApiError:
 
 
 class AdminStore:
-    """Admin boundaries from data/admin/*.geojson (filled by B3 from geoBoundaries)."""
+    """Admin boundaries from data/admin/*.geojson, written by /api/admin (app/admin.py)."""
 
     def __init__(self, folder: Path):
         self.folder = folder
         self._shapes: dict[str, dict] | None = None
 
-    def get(self, admin_id: str) -> dict | None:
+    @staticmethod
+    def _put(shapes: dict, features: list[dict]) -> None:
+        for f in features:
+            admin_id = (f.get("properties") or {}).get("admin_id")
+            if admin_id and f.get("geometry"):
+                shapes[admin_id] = f["geometry"]
+
+    def _load(self) -> dict[str, dict]:
         if self._shapes is None:
-            self._shapes = {}
+            shapes: dict[str, dict] = {}
             for path in sorted(self.folder.glob("*.geojson")) if self.folder.exists() else []:
-                for f in json.loads(path.read_text())["features"]:
-                    self._shapes[f["properties"]["admin_id"]] = f["geometry"]
-        return self._shapes.get(admin_id)
+                self._put(shapes, json.loads(path.read_text())["features"])
+            self._shapes = shapes
+        return self._shapes
+
+    def add(self, features: list[dict]) -> None:
+        """Make newly fetched boundaries usable as AOIs right away."""
+        self._put(self._load(), features)
+
+    def get(self, admin_id: str) -> dict | None:
+        return self._load().get(admin_id)
 
 
 def _unwrap_ring(coords) -> list[tuple[float, float]]:
