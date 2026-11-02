@@ -97,6 +97,10 @@ Choices the contract leaves open:
 
 Contract note: api.md's `days` 1–10 is kept by splitting requests; `include_filtered` and `limit` are new and work like `/hotspots`.
 
+## OpenAPI snapshot (X7)
+
+`contracts/openapi.json` is the API's OpenAPI schema, generated from the code: `python -m app.openapi`. `tests/test_openapi.py` fails when it's stale, so any change to a request or response shows up in the PR. The frontend can generate TypeScript types from it (`npx openapi-typescript ../contracts/openapi.json -o lib/api-types.ts`). Live docs: `/api/docs`.
+
 ## Deploy (X2)
 
 ```
