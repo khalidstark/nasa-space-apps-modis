@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X1 CI: GitHub Actions + uv lockfiles (`.github/`, `pipeline/`, `backend/`) — Khalid (Claude), branch `khalid/x1-ci`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -55,6 +55,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 11. B3a `/export` + `/validation` — PR #11
 12. B3b `/search` — PR #12
 13. B3c `/admin` — PR #13
+14. X1 CI (GitHub Actions + lockfiles) — PR #14
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -78,6 +79,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (13)
+- Did: X1. GitHub Actions runs the pipeline tests (150), backend tests (148) and the TypeScript grid test on every push and PR, on Python 3.12 with `uv.lock` lockfiles for both projects. All green on GitHub (about 1.5 min).
+- Next: X2 backend deploy setup, X3 demo-region cache.
+- Broken / blocked: nothing. Partner: when `frontend/` gets its Next.js app (F3), add a frontend job to `.github/workflows/tests.yml`.
 
 ### Nov 2 — Khalid (12)
 - Did: B3c. `GET /api/admin` fetches geoBoundaries once per country and level, saves it under `data/admin/`, and makes every boundary usable as an admin AOI immediately. Downloads go only over https to geoBoundaries/GitHub hosts (redirects checked too), capped at 60 MB. Also fixed 4 security-review findings on B3a (GeoTIFF pixel cap, export point cap) and B3b (bounded simplification, rate-limit lock not held during I/O). Tested with fake servers only; nothing was downloaded. 148 backend + 150 pipeline tests pass.
