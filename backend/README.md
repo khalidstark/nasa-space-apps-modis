@@ -78,3 +78,22 @@ Choices the contract leaves open:
 - **Safety:** downloads go only over https to geoBoundaries' or GitHub's hosts, checked on every redirect, and are capped at 60 MB. Polygons are simplified to ≤ 2,000 vertices.
 - **Errors:** unknown country → 404; upstream failure → 502.
 - **Prefetch before the demo** (no request waits for a download then): `uv run python -m app.admin EGY:1 ARG:1 CHL:1`.
+
+## Deploy (X2)
+
+```
+docker build -f backend/Dockerfile -t almatafi-api .     # from the repo root, ~2 min
+docker run -p 8000:8000 almatafi-api                     # http://localhost:8000/api/health
+```
+
+- **The image:**
+  - Python 3.12 with the locked dependencies, running as a non-root user, with a health check.
+  - The full **mock data set is built in** (generate → ingest → grid → harmonize + validate), so a fresh deploy works straight away. Image ~1.2 GB; the running API uses ~120 MB of memory.
+  - CI builds and smoke-tests it on every push.
+- **Render:** `render.yaml` is a blueprint (New → Blueprint → this repo). It sets up a free web service in Frankfurt with the health check `/api/health`. Set the secret env vars in the dashboard: `ALMATAFI_CORS_ORIGINS`, `ALMATAFI_CONTACT`, `FIRMS_MAP_KEY`, and, from Nov 13, `ALMATAFI_DATA_URL` / `ALMATAFI_DATA_SHA256`.
+- **Real data:** at start-up, `app/bootstrap.py` downloads the bundle at `ALMATAFI_DATA_URL` (https only, ≤ 4 GB). It verifies `ALMATAFI_DATA_SHA256` **before** unpacking, unpacks safely, and swaps in only the product folders in the bundle. If anything is wrong, the container exits instead of serving wrong data. Make a bundle with:
+
+  ```
+  tar -czf almatafi-data.tar.gz -C data clean grid harmonized validation admin cache
+  shasum -a 256 almatafi-data.tar.gz
+  ```

@@ -8,6 +8,11 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=17",
     "duckdb>=2.0",
+]
+
+[project.optional-dependencies]
+# Validation charts (almatafi.harmonize.validate.plots); skipped when not installed.
+plots = [
     "matplotlib>=3.8",
 ]
 

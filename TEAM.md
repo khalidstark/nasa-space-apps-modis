@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X2 backend deploy setup: Dockerfile + Render blueprint (`backend/`, `render.yaml`) — Khalid (Claude), branch `khalid/x2-deploy`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -56,6 +56,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 12. B3b `/search` — PR #12
 13. B3c `/admin` — PR #13
 14. X1 CI (GitHub Actions + lockfiles) — PR #14
+15. X2 backend deploy setup (Docker + Render) — PR #15
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -79,6 +80,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (14)
+- Did: X2. `backend/Dockerfile` builds the API with the mock data set built in (healthy, non-root, ~120 MB of memory, 1.2 GB image). `render.yaml` is a Render blueprint (free, Frankfurt). `app/bootstrap.py` swaps in a real data bundle at start-up from `ALMATAFI_DATA_URL`, checksum first. CI now also builds and smoke-tests the image. matplotlib became an optional `plots` extra of the pipeline. 161 backend tests pass.
+- Next: X3 demo-region cache. Not deployed: needs Khalid's Render account (New → Blueprint → this repo, then set the env vars).
+- Broken / blocked: nothing.
 
 ### Nov 2 — Khalid (13)
 - Did: X1. GitHub Actions runs the pipeline tests (150), backend tests (148) and the TypeScript grid test on every push and PR, on Python 3.12 with `uv.lock` lockfiles for both projects. All green on GitHub (about 1.5 min).
