@@ -28,6 +28,9 @@ MAX_VERTICES = 2000
 MAX_RADIUS_KM = 500
 CIRCLE_POINTS = 128
 COARSE_MIN_CELLS = 4  # fewer cell centres than this → use touching cells and warn
+# Candidate cells scanned per AOI (sum of all parts' bounding boxes). A 5M km² AOI needs at
+# most ~250k cells even near the poles; this stops thin or many-part shapes from scanning millions.
+MAX_WINDOW_CELLS = 1_500_000
 WORLD = box(-180, -90, 180, 90)
 
 # Area limits per use (api.md §1.1).
@@ -108,11 +111,12 @@ def _unwrap_ring(coords) -> list[tuple[float, float]]:
     """Make longitudes continuous along the ring, so a shape drawn across 180° stays one piece."""
     out, shift, prev = [], 0.0, None
     for x, y, *_ in coords:
+        x, y = float(x), float(y)
+        # Rejects NaN and ±Infinity too (Python's JSON parser accepts them).
+        if not (-540 <= x <= 540 and -90 <= y <= 90):
+            raise _invalid("coordinates must be finite, longitude within ±540, latitude within ±90")
         if prev is not None:
-            while x + shift - prev > 180:
-                shift -= 360
-            while x + shift - prev < -180:
-                shift += 360
+            shift -= 360 * round((x + shift - prev) / 360)
         prev = x + shift
         out.append((prev, y))
     return out
@@ -153,9 +157,6 @@ def _from_geojson(geometry: dict):
         raise
     except (KeyError, TypeError, ValueError, IndexError) as e:
         raise _invalid(f"geometry could not be read: {e}") from None
-    _, s, _, n = geom.bounds
-    if s < -90 or n > 90:
-        raise _invalid("latitudes must be between -90 and 90")
     if not geom.is_valid:
         raise _invalid(f"Polygon is not valid: {explain_validity(geom)}")
     return geom
@@ -208,10 +209,22 @@ def _grid_window(poly: Polygon):
     return (rows * cells.N_COLS + cols).astype(np.int32), lon, lat
 
 
+def _window_size(poly: Polygon) -> int:
+    w, s, e, n = poly.bounds
+    rows = cells.cell_row(min(n, 90)) - cells.cell_row(max(s, -90)) + 1
+    cols = cells.cell_col(min(e, 180)) - cells.cell_col(max(w, -180)) + 1
+    return rows * cols
+
+
 def cells_in(geom) -> tuple[np.ndarray, bool]:
     """Cells whose centre is inside; if fewer than 4, the cells it touches (grid.md §5)."""
+    parts = list(getattr(geom, "geoms", [geom]))
+    scanned = sum(_window_size(p) for p in parts)
+    if scanned > MAX_WINDOW_CELLS:
+        raise _invalid("Shape spans too wide an extent; draw a smaller or more compact area.",
+                       cells_scanned=scanned)
     shapely.prepare(geom)
-    windows = [_grid_window(p) for p in getattr(geom, "geoms", [geom])]
+    windows = [_grid_window(p) for p in parts]
     inside = [ids[shapely.contains_xy(geom, lon, lat)] for ids, lon, lat in windows]
     ids = np.unique(np.concatenate(inside))
     if ids.size >= COARSE_MIN_CELLS:
@@ -224,7 +237,9 @@ def cells_in(geom) -> tuple[np.ndarray, bool]:
     return np.unique(np.concatenate(touched)), True
 
 
-def resolve(aoi, regions: dict, admin: AdminStore) -> ResolvedAoi:
+def resolve(aoi, regions: dict, admin: AdminStore, max_area_km2: float | None = None,
+            what: str = "this request") -> ResolvedAoi:
+    """Pass max_area_km2 so the size limit is checked before any cells are scanned."""
     if isinstance(aoi, PolygonAoi):
         raw = _from_geojson(aoi.geometry)
     elif isinstance(aoi, BboxAoi):
@@ -247,6 +262,9 @@ def resolve(aoi, regions: dict, admin: AdminStore) -> ResolvedAoi:
     area = geodesic_area_km2(geom)
     if geom.is_empty or area <= 0:
         raise _invalid("Area is empty.")
-    ids, coarse = cells_in(geom)
-    return ResolvedAoi(geom, area, _rfc7946_bbox(raw), ids, coarse)
+    resolved = ResolvedAoi(geom, area, _rfc7946_bbox(raw), np.empty(0, np.int32), False)
+    if max_area_km2 is not None:
+        resolved.check_area(max_area_km2, what)
+    resolved.cell_ids, resolved.coarse_warning = cells_in(geom)
+    return resolved
 
