@@ -34,12 +34,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 F3
 - Phase 2 (Nov 3 → Nov 8): U1 U2 U3 U4
-- Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
+- Phase 3 (Nov 9 → Nov 12): H2 H3 B3 · U5 U6 · I1
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- H1 overpass alignment + strata (`pipeline/almatafi/harmonize/`) — Khalid (Claude), branch `khalid/h1-align-strata`
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
