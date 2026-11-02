@@ -1,0 +1,189 @@
+import json
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from almatafi import cells
+from almatafi.mock.__main__ import main
+from almatafi.mock.generate import (MESSY_FAULTS, MODIS_COLUMNS, OUTAGES, VIIRS_COLUMNS,
+                                    generate, write)
+from almatafi.mock.regions import REGIONS
+from almatafi.platforms import PLATFORMS, SATELLITE_ALIASES, platform_for
+
+END = date(2026, 10, 31)
+DEMO = ["nile-delta", "rio-negro"]
+
+
+@pytest.fixture(scope="module")
+def result():
+    return generate(seed=2026, end=END, regions=DEMO)
+
+
+@pytest.fixture(scope="module")
+def written(result, tmp_path_factory):
+    out = tmp_path_factory.mktemp("mock")
+    return out, write(result, out, seed=2026, end=END)
+
+
+def _in(df, region_id):
+    w, s, e, n = REGIONS[region_id].bbox
+    return df["longitude"].between(w - 0.5, e + 0.5) & df["latitude"].between(s - 0.5, n + 0.5)
+
+
+def test_headers_match_contract(written):
+    out, manifest = written
+    for path in manifest["files"]:
+        if path.startswith(("modis/", "viirs/")):
+            header = (out / path).read_text().split("\n", 1)[0].split(",")
+            assert header == (MODIS_COLUMNS if path.startswith("modis/") else VIIRS_COLUMNS), path
+
+
+@pytest.mark.parametrize("sensor", ["MODIS", "VIIRS"])
+def test_values_are_valid(result, sensor):
+    df = result[sensor]
+    assert len(df) > 10_000
+    assert df["latitude"].between(-90, 90).all() and df["longitude"].between(-180, 180).all()
+    assert set(df["daynight"]) == {"D", "N"}
+    assert set(df["type"]) <= {0, 2}
+    assert (df["instrument"] == sensor).all()
+    assert df["acq_time"].between(0, 2359).all() and (df["acq_time"] % 100 < 60).all()
+    assert (df["frp"] > 0).all()
+    assert (df["acq_date"] <= END.isoformat()).all()
+    if sensor == "MODIS":
+        assert df["confidence"].between(0, 100).all()
+        assert (df["scan"] >= 1.0).all() and (df["track"] >= 1.0).all()
+        assert df["latitude"].map(lambda x: len(str(x).split(".")[-1])).max() <= 4
+    else:
+        assert set(df["confidence"]) == {"l", "n", "h"}
+        assert (df["scan"] >= 0.375).all() and (df["track"] >= 0.375).all()
+    # Every row maps to a valid grid cell.
+    assert cells.cell_ids(df["latitude"], df["longitude"]).min() >= 0
+
+
+@pytest.mark.parametrize("sensor", ["MODIS", "VIIRS"])
+def test_platform_timelines_and_outages(result, sensor):
+    df = result[sensor]
+    for sat, first in df.groupby("satellite")["acq_date"].min().items():
+        plat = platform_for(sat)
+        assert plat.sensor == sensor
+        assert first >= plat.start.isoformat()
+    for name, gaps in OUTAGES.items():
+        rows = df["satellite"].map(lambda s: platform_for(s).name) == name
+        for a, b in gaps:
+            assert not (rows & df["acq_date"].between(a.isoformat(), b.isoformat())).any()
+
+
+@pytest.mark.parametrize("sensor", ["MODIS", "VIIRS"])
+def test_no_duplicates(result, sensor):
+    key = ["satellite", "latitude", "longitude", "acq_date", "acq_time"]
+    assert not result[sensor].duplicated(key).any()
+
+
+def test_same_seed_same_bytes(written, tmp_path):
+    _, first = written
+    again = write(generate(seed=2026, end=END, regions=DEMO), tmp_path, seed=2026, end=END)
+    assert {k: v["sha256"] for k, v in again["files"].items()} == \
+           {k: v["sha256"] for k, v in first["files"].items()}
+
+
+def test_other_seed_differs(result):
+    other = generate(seed=7, end=END, regions=DEMO)
+    assert not other["VIIRS"].head(1000).equals(result["VIIRS"].head(1000))
+
+
+def test_regions_are_independent(result):
+    alone = generate(seed=2026, end=END, regions=["rio-negro"])["VIIRS"]
+    both = result["VIIRS"][_in(result["VIIRS"], "rio-negro")].reset_index(drop=True)
+    pd.testing.assert_frame_equal(alone, both)
+
+
+def _sat(df, sats, month):
+    m = df["acq_date"].str[5:7].astype(int) == month
+    d = df[m & df["satellite"].isin(sats) & (df["type"] == 0)]
+    return d.groupby(d["acq_date"].str[:4].astype(int)).size()
+
+
+def test_rio_negro_july_2026_is_unprecedented(result):
+    v = result["VIIRS"][_in(result["VIIRS"], "rio-negro")]
+    july = _sat(v, ["N"], 7)
+    assert july.get(2026, 0) > 3 * july.drop(2026).max()
+
+
+def test_nile_delta_october_2026_is_above_normal(result):
+    v = result["VIIRS"][_in(result["VIIRS"], "nile-delta")]
+    october = _sat(v, ["N"], 10)
+    assert october[2026] > october.drop(2026).max()
+    assert (october[2026] - october.drop(2026).mean()) / october.drop(2026).std() > 2
+
+
+def test_viirs_sees_more_than_modis_most_of_all_small_fires(result):
+    ratios = {}
+    for rid in DEMO:
+        m = result["MODIS"][_in(result["MODIS"], rid)]
+        v = result["VIIRS"][_in(result["VIIRS"], rid)]
+        years = lambda d: d["acq_date"].str[:4].between("2013", "2017")  # noqa: E731
+        aqua = ((m["satellite"] == "Aqua") & years(m) & (m["type"] == 0)).sum()
+        snpp = ((v["satellite"] == "N") & years(v) & (v["type"] == 0)).sum()
+        ratios[rid] = snpp / aqua
+    assert ratios["rio-negro"] > 1.5
+    assert ratios["nile-delta"] > 2 * ratios["rio-negro"]
+
+
+def test_seasons_follow_the_region(result):
+    v = result["VIIRS"][_in(result["VIIRS"], "nile-delta") & (result["VIIRS"]["type"] == 0)]
+    by_month = v.groupby(v["acq_date"].str[5:7].astype(int)).size()
+    assert by_month.idxmax() in (10, 11)
+    r = result["VIIRS"][_in(result["VIIRS"], "rio-negro") & (result["VIIRS"]["type"] == 0)]
+    by_month = r.groupby(r["acq_date"].str[5:7].astype(int)).size()
+    assert by_month[[12, 1, 2]].sum() > by_month[[5, 6, 8]].sum() * 5
+
+
+def test_static_sources_flagged(result):
+    m = result["MODIS"]
+    static = m[m["type"] == 2]
+    assert len(static) > 0 and _in(static, "nile-delta").all()
+    months = static["acq_date"].str[:7].groupby(static["latitude"].round(1)).nunique()
+    assert months.max() >= 6  # enough to trip the static mask (data-products.md)
+
+
+def test_truth_tables(result):
+    monthly = result["monthly"]
+    assert set(monthly["region"]) == set(DEMO)
+    july = monthly[(monthly["region"] == "rio-negro") & (monthly["month"] == 7)].set_index("year")
+    assert july.loc[2026, "fires_started"] > 3 * july.drop(2026)["fires_started"].max()
+
+
+def test_messy_files_match_their_report(written):
+    out, _ = written
+    expected = json.loads((out / "messy" / "expected_report.json").read_text())
+    assert set(expected) == {"modis_2016.csv", "viirs_2016.csv"}
+    for name, rep in expected.items():
+        df = pd.read_csv(out / "messy" / name, dtype=str, keep_default_na=False)
+        assert len(df) == rep["rows_read"]
+        assert rep["rows_read"] - rep["rows_kept"] == sum(rep["dropped"].values())
+        assert sum(rep["by_platform"].values()) == rep["rows_kept"]
+        assert rep["dropped"] == MESSY_FAULTS
+        assert (df["satellite"] == "X9").sum() == 3
+        assert ((df["latitude"] == "95.0") | (df["longitude"] == "-200.0")).sum() == 3
+        assert (df["daynight"] == "X").sum() == 2
+        assert (df["frp"] == "").sum() == 3
+        key = ["satellite", "latitude", "longitude", "acq_date", "acq_time"]
+        assert df.duplicated(key).sum() == 5
+
+
+def test_alias_table_covers_contract():
+    # firms-input.md §4.1
+    for raw, name in [("T", "Terra"), ("aqua", "Aqua"), ("Suomi-NPP", "SNPP"), ("1", "NOAA20"),
+                      ("J2", "NOAA21"), (" N ", "SNPP")]:
+        assert platform_for(raw).name == name
+    assert platform_for("X9") is None
+    assert set(SATELLITE_ALIASES.values()) == set(PLATFORMS)
+
+
+def test_cli_rejects_bad_args(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--out", str(tmp_path), "--regions", "atlantis"])
+    with pytest.raises(SystemExit):
+        main(["--out", str(tmp_path), "--end", "2099-01-01"])

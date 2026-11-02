@@ -5,6 +5,7 @@ description = "Ingest, grid and harmonize MODIS and VIIRS FIRMS hotspots"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.0",
+    "pandas>=2.2",
 ]
 
 [dependency-groups]

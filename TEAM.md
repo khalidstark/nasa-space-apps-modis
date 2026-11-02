@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- D1 mock FIRMS generator (`pipeline/mock/`) — Khalid (Claude), branch `khalid/d1-mock-generator`
 
 ### Done
+- [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
 - [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
@@ -57,6 +57,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (2)
+- Did: D1. `python -m almatafi.mock` writes 26 years of FIRMS-format CSVs for 6 regions (875k rows, 75 MB, 6 s), plus truth tables, messy test files with their expected ingest report, and a manifest. Planted: Río Negro Jul 2026 outbreak, Nile Delta Oct 2026 above normal, S-NPP outage Jul–Aug 2022. Same seed gives byte-identical files. Also `almatafi/platforms.py` (timelines + satellite spellings) for D2 to reuse. 47 tests pass.
+- Next: D2 ingest → clean (target: reproduce `messy/expected_report.json` exactly), D3 grid.
+- Broken / blocked: the mock lives in `pipeline/almatafi/mock/`, not `pipeline/mock/` as PLAN §11 sketches, so it can be imported and tested.
 
 ### Nov 2 — Khalid
 - Did: F4. `pipeline/almatafi/cells.py` (cell id, centre, bounds, area, strata, plus a fast array version for pandas) and `frontend/lib/grid.ts` (same functions for the map). Both read the shared test vectors in `contracts/grid-test-vectors.json` and check every 5-decimal coordinate against exact integer maths. Python and TS agree on 2M random points.
