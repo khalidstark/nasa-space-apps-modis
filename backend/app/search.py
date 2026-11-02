@@ -13,6 +13,7 @@ from typing import Callable
 
 import httpx
 import shapely
+import shapely.errors
 from fastapi import APIRouter, Query, Request
 from shapely.geometry import mapping, shape
 
@@ -24,7 +25,9 @@ router = APIRouter(prefix="/api")
 CACHE_TTL_S = 24 * 3600
 CACHE_MAX = 2000
 MIN_INTERVAL_S = 1.0
+MAX_QUEUE_S = 5.0        # refuse instead of queueing when the next free slot is further away than this
 MAX_VERTICES = 2000
+MAX_SIMPLIFY_ROUNDS = 20
 
 
 class Nominatim:
@@ -39,30 +42,36 @@ class Nominatim:
 
     def search(self, q: str, limit: int) -> list[dict]:
         key = (" ".join(q.lower().split()), limit)
+        # The lock only guards the cache and books a time slot; the request runs outside it.
         with self.lock:
+            now = self.clock()
             hit = self.cache.get(key)
-            if hit and hit[0] > self.clock():
+            if hit and hit[0] > now:
                 self.cache.move_to_end(key)
                 return hit[1]
-            wait = self.last_request + MIN_INTERVAL_S - self.clock()
-            if wait > 0:
-                self.sleep(wait)
-            self.last_request = self.clock()
-            try:
-                r = self.client.get(self.url, params={"q": q, "format": "jsonv2", "limit": limit,
-                                                      "polygon_geojson": 1, "polygon_threshold": 0.001})
-                r.raise_for_status()
-                raw = r.json()
-                if not isinstance(raw, list):
-                    raise ValueError("unexpected response")
-                results = [_place(item) for item in raw]
-            except (httpx.HTTPError, ValueError, KeyError, TypeError):
-                raise ApiError(502, "upstream_error", "Place search is unavailable right now; try again shortly.",
-                               {"upstream": "nominatim"}) from None
+            slot = max(now, self.last_request + MIN_INTERVAL_S)
+            if slot - now > MAX_QUEUE_S:
+                raise ApiError(502, "upstream_error", "Place search is busy; try again in a few seconds.",
+                               {"upstream": "nominatim", "retry_after_s": round(slot - now)})
+            self.last_request = slot
+        if slot > now:
+            self.sleep(slot - now)
+        try:
+            r = self.client.get(self.url, params={"q": q, "format": "jsonv2", "limit": limit,
+                                                  "polygon_geojson": 1, "polygon_threshold": 0.001})
+            r.raise_for_status()
+            raw = r.json()
+            if not isinstance(raw, list):
+                raise ValueError("unexpected response")
+            results = [_place(item) for item in raw]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, shapely.errors.ShapelyError):
+            raise ApiError(502, "upstream_error", "Place search is unavailable right now; try again shortly.",
+                           {"upstream": "nominatim"}) from None
+        with self.lock:
             self.cache[key] = (self.clock() + CACHE_TTL_S, results)
             if len(self.cache) > CACHE_MAX:
                 self.cache.popitem(last=False)
-            return results
+        return results
 
 
 def _vertices(geom) -> int:
@@ -77,10 +86,26 @@ def _simplified(geometry: dict | None) -> dict | None:
     if not geom.is_valid:
         geom = shapely.make_valid(geom)
     tolerance = 0.0005
-    while _vertices(geom) > MAX_VERTICES:
+    for _ in range(MAX_SIMPLIFY_ROUNDS):
+        if _vertices(geom) <= MAX_VERTICES:
+            break
         geom = geom.simplify(tolerance, preserve_topology=True)
         tolerance *= 2
-    return mapping(geom) if geom.geom_type in ("Polygon", "MultiPolygon") else None
+    if _vertices(geom) > MAX_VERTICES:
+        # Many small parts can't simplify below the cap (each keeps ≥ 4 points): keep the largest
+        # parts without holes, and fall back to the bounding box if even that is too much.
+        parts = sorted((shapely.Polygon(p.exterior) for p in getattr(geom, "geoms", [geom])
+                        if p.geom_type == "Polygon"), key=lambda p: p.area, reverse=True)
+        kept, n = [], 0
+        for p in parts:
+            if n + _vertices(p) > MAX_VERTICES:
+                break
+            kept.append(p)
+            n += _vertices(p)
+        geom = shapely.MultiPolygon(kept) if len(kept) > 1 else (kept[0] if kept else shapely.box(*geom.bounds))
+    if geom.geom_type not in ("Polygon", "MultiPolygon"):
+        return None
+    return mapping(geom)
 
 
 def _place(item: dict) -> dict:
