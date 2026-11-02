@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- B2 /calendar, /stats, /hotspots on mock (`backend/`) — Khalid (Claude), branch `khalid/b2-endpoints`
 
 ### Done
+- [x] B2 /calendar, /stats, /hotspots on mock — Khalid (Nov 2), PR waiting for partner review (merge after B1)
 - [x] B1 FastAPI skeleton + /health + /regions + AOI parsing — Khalid (Nov 2), PR waiting for partner review (merge after D3)
 - [x] D3 grid: detections + fire_days, coverage, static mask — Khalid (Nov 2), PR waiting for partner review (merge after D2)
 - [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
@@ -61,6 +61,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (6)
+- Did: B2. `/api/calendar`, `/api/stats`, `/api/hotspots` per api.md, on the mock grid and clean points. On mock: Río Negro Jul 2026 VIIRS = z 30.2, rank 1, unusual_high; Nile Delta Oct 2026 also unusual_high; Nile Delta October hotspots return in 0.06 s. 85 backend + 110 pipeline tests pass. Also fixed 2 security findings in B1's AOI parser (Infinity/NaN hang, unbounded cell scan) on PR #6.
+- Next: H1/H2 must write `data/harmonized/harmonized_monthly.parquet` (with `covered_start`/`covered_end` metadata); until then the harmonized view answers 503. Frontend (U1–U4) can start calling the raw views now.
+- Broken / blocked: choices the contract leaves open are listed in backend/README.md (raw fire_days across platforms, origin per month, partial-month day range). Agree on them when contracts go to 1.1.
 
 ### Nov 2 — Khalid (5)
 - Did: B1. `backend/` FastAPI app with `/api/health`, `/api/regions`, the api.md error format, `meta`, CORS and settings. `app/aoi.py` turns all 5 AOI forms into one polygon with validation, geodesic area (whole Earth = 510.066M km², matches WGS84), cells by centre with the coarse fallback, antimeridian splitting and polar caps. 37 backend tests pass, and a real uvicorn run answers.
