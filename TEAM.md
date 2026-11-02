@@ -40,9 +40,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
-- F4 shared `cell_id` (Python + TS) — Khalid (Claude), branch `khalid/f4-cell-id`
 
 ### Done
+- [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -56,6 +56,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid
+- Did: F4. `pipeline/almatafi/cells.py` (cell id, centre, bounds, area, strata, plus a fast array version for pandas) and `frontend/lib/grid.ts` (same functions for the map). Both read the shared test vectors in `contracts/grid-test-vectors.json` and check every 5-decimal coordinate against exact integer maths. Python and TS agree on 2M random points.
+- Run: `cd pipeline && uv run pytest` · `node --test frontend/lib/grid.test.ts` (Node 22.18+).
+- Next: partner reviews the PR (especially where `grid.ts` sits in `frontend/`); then F3 skeleton, D1 mock generator.
+- Broken / blocked: `uv` isn't installed on Khalid's Mac yet (`brew install uv`); tests were run in a plain venv.
 
 ### Oct 31 — Khalid (3)
 - Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).
