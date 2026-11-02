@@ -33,7 +33,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 F3
-- Phase 2 (Nov 3 → Nov 8): D3 B1 B2 · U1 U2 U3 U4
+- Phase 2 (Nov 3 → Nov 8): B1 B2 · U1 U2 U3 U4
 - Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
@@ -41,7 +41,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ### In progress
 - F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
 - F4 shared `cell_id` (Python + TS) — Khalid (Claude), branch `khalid/f4-cell-id`
-- D2 ingest → clean → GeoParquet (`pipeline/`) — Khalid (Claude), branch `khalid/d2-ingest-clean`
+- D3 grid: detections + fire_days, coverage, static mask — Khalid (Claude), branch `khalid/d3-grid`
 - D1 mock FIRMS generator (`pipeline/mock/`) — Khalid (Claude), branch `khalid/d1-mock-generator`
 
 ### Done
