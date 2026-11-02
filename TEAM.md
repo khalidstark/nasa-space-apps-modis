@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X3 demo-region cache (`backend/`, `data/cache/`) — Khalid (Claude), branch `khalid/x3-demo-cache`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -57,6 +57,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 13. B3c `/admin` — PR #13
 14. X1 CI (GitHub Actions + lockfiles) — PR #14
 15. X2 backend deploy setup (Docker + Render) — PR #15
+16. X3 demo-region cache — PR #16
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
