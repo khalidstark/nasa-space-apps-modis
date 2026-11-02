@@ -80,13 +80,18 @@ def _resolve(request: Request, aoi, limit: float, what: str):
 
 @router.post("/calendar")
 def calendar(body: CalendarRequest, request: Request):
+    return calendar_payload(request, body.aoi, body.start, body.end, body.view, body.metric)
+
+
+def calendar_payload(request: Request, aoi_body, start: str, end: str | None, view: str, metric: str) -> dict:
+    """The /calendar response; /export reuses it for calendar files."""
     today = _today(request)
-    first = parse_ym(body.start)
-    last = parse_ym(body.end) if body.end else (today.year, today.month)
+    first = parse_ym(start)
+    last = parse_ym(end) if end else (today.year, today.month)
     _check_months(first, last, today)
-    aoi = _resolve(request, body.aoi, LIMIT_GRID_KM2, "calendars and statistics")
+    aoi = _resolve(request, aoi_body, LIMIT_GRID_KM2, "calendars and statistics")
     reader = Reader(request.app.state.data, aoi.cell_ids, today)
-    series = reader.monthly(body.view, body.metric, first, last)
+    series = reader.monthly(view, metric, first, last)
 
     years = list(range(first[0], last[0] + 1))
     in_range = set(months(first, last))
@@ -110,13 +115,13 @@ def calendar(body: CalendarRequest, request: Request):
 
     partial = None
     if last == (today.year, today.month):
-        partial = {"month": f"{last[0]}-{last[1]:02d}", "days_observed": reader.days_observed(body.view, last)}
+        partial = {"month": f"{last[0]}-{last[1]:02d}", "days_observed": reader.days_observed(view, last)}
 
     out = {
-        "view": body.view, "metric": body.metric, "unit": UNITS[(body.view, body.metric)],
+        "view": view, "metric": metric, "unit": UNITS[(view, metric)],
         "years": years, "months": list(range(1, 13)), "matrix": matrix,
     }
-    if body.view == "harmonized":
+    if view == "harmonized":
         out["origin"] = origin
     out |= {"year_totals": year_totals, "month_medians": month_medians,
             "max": max(values) if values else None, "partial_month": partial,
@@ -187,26 +192,35 @@ def _num(v, digits=2):
 
 @router.post("/hotspots")
 def hotspots(body: HotspotsRequest, request: Request):
-    if body.end < body.start:
+    df, aoi = hotspot_frame(request, body.aoi, body.start, body.end, body.sensors, body.include_filtered)
+    total = len(df)
+    return {"type": "FeatureCollection", "features": [feature(r) for r in df.head(body.limit).itertuples(index=False)],
+            "total": total, "truncated": total > body.limit,
+            "meta": build_meta(request.app.state.data.data_version(), aoi)}
+
+
+def hotspot_frame(request: Request, aoi_body, start: date, end: date, sensors, include_filtered: bool):
+    """Points inside the AOI, newest first; /export reuses it for hotspot files."""
+    if end < start:
         raise ApiError(400, "bad_request", "start is after end.")
-    span = (body.end - body.start).days + 1
+    span = (end - start).days + 1
     if span > MAX_HOTSPOT_DAYS:
         raise ApiError(422, "too_large", f"Date span is {span} days; the limit for hotspots is {MAX_HOTSPOT_DAYS}.",
                        {"days": span, "limit_days": MAX_HOTSPOT_DAYS})
-    aoi = _resolve(request, body.aoi, LIMIT_POINTS_KM2, "hotspots")
+    aoi = _resolve(request, aoi_body, LIMIT_POINTS_KM2, "hotspots")
     # Filter by the cells the shape touches, not its bbox: a thin or 180°-crossing shape
     # has a small area but a huge bbox.
     reader = Reader(request.app.state.data, cells_touching(aoi.geometry, MAX_HOTSPOT_WINDOW), _today(request))
     reader.points_view()
 
     w, s, e, n = aoi.geometry.bounds
-    sensors = ", ".join(f"'{x}'" for x in sorted(set(body.sensors)))
-    years = ", ".join(str(y) for y in range(body.start.year, body.end.year + 1))
+    sensors = ", ".join(f"'{x}'" for x in sorted(set(sensors)))
+    years = ", ".join(str(y) for y in range(start.year, end.year + 1))
     where = [f"sensor IN ({sensors})", f"year IN ({years})",
-             f"acq_datetime_utc >= TIMESTAMPTZ '{body.start.isoformat()} 00:00:00+00'",
-             f"acq_datetime_utc < TIMESTAMPTZ '{(body.end + timedelta(days=1)).isoformat()} 00:00:00+00'",
+             f"acq_datetime_utc >= TIMESTAMPTZ '{start.isoformat()} 00:00:00+00'",
+             f"acq_datetime_utc < TIMESTAMPTZ '{(end + timedelta(days=1)).isoformat()} 00:00:00+00'",
              f"lat BETWEEN {s} AND {n}", f"lon BETWEEN {w} AND {e}"]
-    if not body.include_filtered:
+    if not include_filtered:
         where.append(keep_filter(30))
     df = reader.con.sql(f"""SELECT {", ".join(POINT_COLUMNS)} FROM pts JOIN aoi_cells USING (cell_id)
                             WHERE {" AND ".join(where)}
@@ -217,21 +231,20 @@ def hotspots(body: HotspotsRequest, request: Request):
     # The bbox query is a prefilter; keep only points inside the actual shape.
     df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
 
-    total = len(df)
-    features = []
-    for r in df.head(body.limit).itertuples(index=False):
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [r.lon, r.lat]},
-            "properties": {
-                "point_id": r.point_id, "sensor": r.sensor, "platform": r.platform,
-                "acq_datetime_utc": r.acq_datetime_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "daynight": r.daynight, "frp": _num(r.frp), "confidence_class": r.confidence_class,
-                "confidence_pct": None if _num(r.confidence_pct) is None else int(r.confidence_pct),
-                "fire_type": None if _num(r.fire_type) is None else int(r.fire_type),
-                "brightness_k": _num(r.brightness_k), "scan_km": _num(r.scan_km), "track_km": _num(r.track_km),
-                "cell_id": int(r.cell_id), "source": r.source,
-            },
-        })
-    return {"type": "FeatureCollection", "features": features, "total": total,
-            "truncated": total > body.limit, "meta": build_meta(request.app.state.data.data_version(), aoi)}
+    return df.reset_index(drop=True), aoi
+
+
+def feature(r) -> dict:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [r.lon, r.lat]},
+        "properties": {
+            "point_id": r.point_id, "sensor": r.sensor, "platform": r.platform,
+            "acq_datetime_utc": r.acq_datetime_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "daynight": r.daynight, "frp": _num(r.frp), "confidence_class": r.confidence_class,
+            "confidence_pct": None if _num(r.confidence_pct) is None else int(r.confidence_pct),
+            "fire_type": None if _num(r.fire_type) is None else int(r.fire_type),
+            "brightness_k": _num(r.brightness_k), "scan_km": _num(r.scan_km), "track_km": _num(r.track_km),
+            "cell_id": int(r.cell_id), "source": r.source,
+        },
+    }

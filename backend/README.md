@@ -42,3 +42,21 @@ Choices the contract leaves open:
 - **Harmonized origin:** the month's `origin` is the origin carrying most of the value in the AOI. Where there's no row, it comes from the era: Terra before 2002-07, Aqua before 2012-02, S-NPP after.
 - **Partial months:** `days_observed` is the last UTC day with any hotspot (any platform). Past years are scaled by their own share of filtered detections on days 1..N in the AOI.
 - **No spread:** when the baseline has sd = 0, `z` is `null` and `status` compares the value with the mean.
+
+## Exports and validation (B3a)
+
+`POST /api/export` returns a file with `Content-Disposition: attachment; filename="almatafi_{what}_{start}_{end}.{ext}"`:
+
+| `what` | `format` | `start` / `end` | Content |
+|---|---|---|---|
+| `hotspots` | `csv`, `geojson` | dates, ≤ 366 days | every point (no `limit`), same properties as `/hotspots`; CSV adds `lat`, `lon` |
+| `calendar` | `csv`, `json` | months | CSV `year,month,value,origin`; JSON is exactly the `/calendar` response |
+| `grid` | `geotiff`, `csv` | months | per cell in the AOI, any `view`; `aggregate: sum` (one band) or `monthly` (≤ 120 bands named `YYYY-MM`) |
+
+**GeoTIFF:**
+- **Format:** Cloud-Optimized (DEFLATE), EPSG:4326, `float32`, nodata `-1`.
+- **Grid:** pixels are exactly the 0.1° grid cells. Each pixel centre equals `cell_center(cell_id)`, and the extent is clipped to the AOI's cells. Cells whose centre is outside the AOI are nodata.
+- **Tags:** `data_version`, `view`, `metric`, `unit`, `start`, `end`.
+- **180° meridian:** AOIs crossing it are refused for GeoTIFF; export each side.
+
+`GET /api/validation` serves `data/validation/validation.json` as it is (H3), or answers 503 until it exists.
