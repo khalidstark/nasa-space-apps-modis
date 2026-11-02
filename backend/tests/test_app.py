@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from almatafi.grid import build
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 from app.config import Settings
 from app.main import create_app
 
@@ -19,7 +19,7 @@ def mock_data(tmp_path_factory):
     root = tmp_path_factory.mktemp("data")
     end = date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["rio-negro"]), root / "raw", seed=2026, end=end, messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "reports", "mock", today=date(2026, 11, 2))
     build(root / "clean", root / "grid", root / "reports")
     return root

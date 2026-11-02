@@ -40,7 +40,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X4 mock fidelity: match the real FIRMS files (NRT tail, per-satellite VIIRS files, NOAA-21 start) — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -59,6 +59,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 14. X1 CI (GitHub Actions + lockfiles) — PR #14
 15. X2 backend deploy setup (Docker + Render) — PR #15
 16. X3 demo-region cache — PR #16
+17. X4 mock fidelity (real FIRMS layout) — PR #17
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -82,6 +83,12 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (16)
+- Did: X4. Checked the real FIRMS formats online (API docs, the FIRMS API tutorial's real output, the yearly country file URLs); notes in `docs/firms-research.md`. The mock now looks like a real Nov 13 download: one folder per product (`modis`, `viirs-snpp`, `viirs-noaa20`, `viirs-noaa21`), and the last 4 months as NRT files (`{year}_nrt.csv`, versions `6.1NRT`/`2.0NRT`, no `type` column). NOAA-21 starts 2023-03-01 (FIRMS's date). New tests: NRT rows ingest with no fire type, and static sources stay out of the NRT months through the mask. Río Negro Jul 2026 is in the NRT part and is still flagged. 153 pipeline + 169 backend tests pass.
+- Also: `docs/registration.md` on main has the Cairo registration answers. **Registration closes Sat Nov 7, 11:59 PM.** Read its "Risk" section: the guide forbids pre-completed projects.
+- Next: X5 FIRMS download tool, X6 `/nrt`, X7 OpenAPI + contract 1.1 notes.
+- Broken / blocked: `/nrt` days must be 1–5 (FIRMS changed it), not 1–10.
 
 ### Nov 2 — Khalid (15)
 - Did: X3. `python -m app.cache` saves the real endpoint responses per demo region (6 calendars, `/stats` for all 310 months, the showcase month's hotspots) plus `validation.json` and an index in `data/cache/`: 1.7 MB, 8 s on mock. The Docker image builds it; a real data bundle without its own cache drops the mock one. Also fixed a security finding in X2 (bundle URL tokens kept out of logs) and made the image's data stage reuse the API environment, adding only matplotlib. 169 backend tests pass.

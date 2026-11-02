@@ -7,8 +7,8 @@ import pytest
 
 from almatafi import cells
 from almatafi.mock.__main__ import main
-from almatafi.mock.generate import (MESSY_FAULTS, MODIS_COLUMNS, OUTAGES, VIIRS_COLUMNS,
-                                    generate, write)
+from almatafi.mock.generate import (MESSY_FAULTS, MODIS_COLUMNS, NRT_VERSION, OUTAGES, PRODUCTS,
+                                    VIIRS_COLUMNS, firms_files, generate, nrt_start, write)
 from almatafi.mock.regions import REGIONS
 from almatafi.platforms import PLATFORMS, SATELLITE_ALIASES, platform_for
 
@@ -34,10 +34,30 @@ def _in(df, region_id):
 
 def test_headers_match_contract(written):
     out, manifest = written
-    for path in manifest["files"]:
-        if path.startswith(("modis/", "viirs/")):
-            header = (out / path).read_text().split("\n", 1)[0].split(",")
-            assert header == (MODIS_COLUMNS if path.startswith("modis/") else VIIRS_COLUMNS), path
+    files = firms_files(out)
+    assert {f.parent.name for f in files} == set(PRODUCTS)
+    for f in files:
+        header = f.read_text().split("\n", 1)[0].split(",")
+        cols = MODIS_COLUMNS if f.parent.name == "modis" else VIIRS_COLUMNS
+        # NRT files have no `type` column, like the FIRMS API and NRT downloads.
+        assert header == ([c for c in cols if c != "type"] if f.stem.endswith("_nrt") else cols), f
+
+
+def test_files_split_like_a_real_download(written):
+    """One VIIRS satellite per product; the newest months come only as NRT."""
+    out, manifest = written
+    assert nrt_start(END) == date(2026, 7, 1) and manifest["nrt_from"] == "2026-07-01"
+    assert nrt_start(date(2027, 2, 14)) == date(2026, 11, 1)
+    for f in firms_files(out):
+        df = pd.read_csv(f, dtype=str, keep_default_na=False)
+        sensor, sats = PRODUCTS[f.parent.name]
+        assert set(df["satellite"]) <= set(sats), f
+        if f.stem.endswith("_nrt"):
+            assert (df["acq_date"] >= "2026-07-01").all() and set(df["version"]) == {NRT_VERSION[sensor]}
+        else:
+            assert (df["acq_date"] < "2026-07-01").all() and "NRT" not in "".join(set(df["version"]))
+    assert (out / "modis" / "2026_nrt.csv").exists() and (out / "viirs-noaa21" / "2026.csv").exists()
+    assert not (out / "viirs-noaa21" / "2022.csv").exists()
 
 
 @pytest.mark.parametrize("sensor", ["MODIS", "VIIRS"])

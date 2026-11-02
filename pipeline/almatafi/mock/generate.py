@@ -2,7 +2,8 @@
 
 Truth first: fires are simulated per region with a season, a trend and yearly noise.
 Each platform then observes those fires through its own overpass time, clouds,
-viewing angle and pixel size, and writes FIRMS archive CSVs (contracts/firms-input.md).
+viewing angle and pixel size, and writes FIRMS CSVs laid out like a real download
+(contracts/firms-input.md): standard files, then NRT files for the newest months.
 MODIS misses small fires and gives one pixel per fire; VIIRS sees small fires and
 splits big ones into several pixels. Same seed → byte-identical files.
 """
@@ -21,7 +22,7 @@ import pandas as pd
 from almatafi.mock.regions import REGIONS, Region
 from almatafi.platforms import PLATFORMS, platform_for
 
-GENERATOR_VERSION = "1.0"
+GENERATOR_VERSION = "1.1"
 DEFAULT_SEED = 2026
 DEFAULT_END = date(2026, 10, 31)
 SIM_START = date(2000, 11, 1)
@@ -39,6 +40,15 @@ GROUP = {("Terra", "D"): 0, ("Terra", "N"): 2}
 GROUP.update({(p, "D"): 1 for p in ("Aqua", "SNPP", "NOAA20", "NOAA21")})
 GROUP.update({(p, "N"): 3 for p in ("Aqua", "SNPP", "NOAA20", "NOAA21")})
 DIURNAL_FRP = np.array([0.6, 1.0, 0.3, 0.2])  # fire intensity relative to early afternoon
+
+# File layout of a real FIRMS download: one product per satellite for VIIRS (as in the
+# yearly country files `data/country/{product}/{year}/...`), MODIS Terra + Aqua together.
+PRODUCTS = {"modis": ("MODIS", ("Terra", "Aqua")), "viirs-snpp": ("VIIRS", ("N",)),
+            "viirs-noaa20": ("VIIRS", ("N20",)), "viirs-noaa21": ("VIIRS", ("N21",))}
+# Standard processing replaces NRT after a few months (the FIRMS API listed MODIS_SP up to
+# Jan 31 and NRT up to Jun 6 in the same week), so the newest months only exist as NRT.
+NRT_MONTHS = 4
+NRT_VERSION = {"MODIS": "6.1NRT", "VIIRS": "2.0NRT"}
 
 # Gaps in a platform's record, so the pipeline has to fill SNPP from NOAA-20.
 OUTAGES = {"SNPP": [(date(2022, 7, 26), date(2022, 8, 10))]}
@@ -376,17 +386,43 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def nrt_start(end: date) -> date:
+    """First day served as near real-time: standard processing lags about four months."""
+    m = end.year * 12 + end.month - 1 - (NRT_MONTHS - 1)
+    return date(m // 12, m % 12 + 1, 1)
+
+
+def as_nrt(df: pd.DataFrame, sensor: str) -> pd.DataFrame:
+    """Rows as the NRT product writes them: `NRT` version suffix and no `type` column."""
+    return df.drop(columns="type").assign(version=NRT_VERSION[sensor])
+
+
+def firms_files(out: Path) -> list[Path]:
+    """The mock FIRMS CSVs under `out` (not the messy or truth files)."""
+    return sorted(f for p in PRODUCTS for f in (out / p).glob("*.csv"))
+
+
 def write(result: dict, out: Path, seed: int, end: date, messy_year: int | None = 2016) -> dict:
-    """Write FIRMS CSVs per sensor and year, truth tables, messy files and a manifest."""
+    """Write FIRMS CSVs per product and year, truth tables, messy files and a manifest.
+
+    Like a real FIRMS download, each VIIRS satellite has its own files, and the last
+    NRT_MONTHS months come as NRT files (`{year}_nrt.csv`) instead of standard ones.
+    """
     files = {}
-    for sensor in ("MODIS", "VIIRS"):
+    first_nrt = nrt_start(end).isoformat()
+    for product, (sensor, sats) in PRODUCTS.items():
         df = result[sensor]
-        year = df["acq_date"].str[:4]
+        df = df[df["satellite"].isin(sats)]
+        year, nrt = df["acq_date"].str[:4], df["acq_date"] >= first_nrt
         for y in sorted(year.unique()):
-            path = out / sensor.lower() / f"{y}.csv"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            df[year == y].to_csv(path, index=False)
-            files[str(path.relative_to(out))] = len(df[year == y])
+            for is_nrt in (False, True):
+                part = df[(year == y) & (nrt == is_nrt)]
+                if part.empty:
+                    continue
+                path = out / product / (f"{y}_nrt.csv" if is_nrt else f"{y}.csv")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                (as_nrt(part, sensor) if is_nrt else part).to_csv(path, index=False)
+                files[str(path.relative_to(out))] = len(part)
 
     truth = out / "truth"
     truth.mkdir(parents=True, exist_ok=True)
@@ -424,6 +460,7 @@ def write(result: dict, out: Path, seed: int, end: date, messy_year: int | None 
                            "planted": {f"{y}-{m:02d}": f for (y, m), f in r.planted.items()}}
                     for r in REGIONS.values() if r.id in set(result["events"]["region"])},
         "outages": {p: [[a.isoformat(), b.isoformat()] for a, b in v] for p, v in OUTAGES.items()},
+        "nrt_from": first_nrt,
         "files": {k: {"rows": v, "sha256": _sha256(out / k)} for k, v in sorted(files.items())},
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

@@ -14,7 +14,7 @@ from almatafi import cells
 from almatafi.grid import build as build_grid
 from almatafi.harmonize.build import build as harmonize
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 from app.config import Settings
 from app.main import create_app
 
@@ -30,7 +30,7 @@ def data(tmp_path_factory):
     root, end = tmp_path_factory.mktemp("b3a"), date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["nile-delta", "rio-negro"]), root / "raw", seed=2026, end=end,
           messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "rep", "mock", today=end)
     build_grid(root / "clean", root / "grid", root / "rep")
     harmonize(root / "grid", root / "harmonized", root / "rep", validation_dir=root / "validation")

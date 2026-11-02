@@ -7,7 +7,7 @@ import pytest
 from almatafi import cells
 from almatafi.grid import COVERAGE_SCHEMA, GRID_SCHEMA, MASK_SCHEMA, build
 from almatafi.ingest import ingest, read_clean
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 from tests.test_ingest import MODIS_ROW, VIIRS_ROW, _csv
 
 TODAY = date(2026, 11, 2)
@@ -111,8 +111,7 @@ def test_missing_clean_points(tmp_path):
 def test_mock_totals_add_up(tmp_path):
     end = date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["nile-delta"]), tmp_path / "raw", seed=2026, end=end, messy_year=None)
-    files = sorted((tmp_path / "raw").glob("*/*.csv"))
-    files = [f for f in files if f.parent.name in ("modis", "viirs")]
+    files = firms_files(tmp_path / "raw")
     ingest(files, tmp_path / "clean", tmp_path / "rep", "mock", today=TODAY)
     r = build(tmp_path / "clean", tmp_path / "grid", tmp_path / "rep")
     g = pd.read_parquet(tmp_path / "grid" / "grid_monthly.parquet")
@@ -124,3 +123,19 @@ def test_mock_totals_add_up(tmp_path):
     # The planted S-NPP outage shows up as missing days.
     cov = pd.read_parquet(tmp_path / "grid" / "coverage.parquet").set_index(["platform", "year", "month"])
     assert cov.loc[("SNPP", 2022, 8), "observed_days"] <= 21
+
+
+def test_static_mask_covers_the_nrt_months(tmp_path):
+    """NRT rows carry no `type`, so only the mask built from standard months keeps
+    static sources out of the newest months."""
+    end = date(2026, 10, 31)
+    write(generate(seed=2026, end=end, regions=["nile-delta"]), tmp_path / "raw", seed=2026, end=end, messy_year=None)
+    ingest(firms_files(tmp_path / "raw"), tmp_path / "clean", tmp_path / "rep", "mock", today=TODAY)
+    build(tmp_path / "clean", tmp_path / "grid", tmp_path / "rep")
+    mask = set(pd.read_parquet(tmp_path / "grid" / "static_mask.parquet")["cell_id"])
+    pts = read_clean(tmp_path / "clean")
+    nrt = pts[pts["acq_datetime_utc"] >= pd.Timestamp("2026-07-01", tz="UTC")]
+    assert len(mask) >= 2 and nrt["fire_type"].isna().all()
+    assert nrt["cell_id"].isin(mask).sum() > 0          # the static sources still show up in NRT
+    g = pd.read_parquet(tmp_path / "grid" / "grid_monthly.parquet")
+    assert not g["cell_id"].isin(mask).any()            # and the grid leaves them out

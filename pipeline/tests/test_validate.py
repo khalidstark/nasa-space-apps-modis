@@ -8,7 +8,7 @@ from almatafi.grid import build as build_grid
 from almatafi.harmonize.build import build
 from almatafi.harmonize.validate import _jump, choose_model, pettitt_p, truth_check
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 
 
 def test_pettitt_finds_a_step_not_noise():
@@ -35,7 +35,7 @@ def run(tmp_path_factory):
     root, end = tmp_path_factory.mktemp("h3"), date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["rio-negro", "nile-delta"]), root / "raw", seed=2026, end=end,
           messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "rep", "mock", today=end)
     build_grid(root / "clean", root / "grid", root / "rep")
     report = build(root / "grid", root / "harmonized", root / "rep", model="auto",

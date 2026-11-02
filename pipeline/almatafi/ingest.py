@@ -4,7 +4,7 @@ Implements contracts/firms-input.md (parsing, normalisation, validity checks, in
 report) and contracts/data-products.md §1 (clean points). Strict about columns,
 lenient about enum spellings.
 
-    python -m almatafi.ingest data/raw/mock/modis/*.csv data/raw/mock/viirs/*.csv
+    python -m almatafi.ingest data/raw/mock/modis/*.csv data/raw/mock/viirs-*/*.csv
 """
 
 from __future__ import annotations
