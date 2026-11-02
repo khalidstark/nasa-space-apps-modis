@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -105,12 +106,40 @@ def test_polar_circle_becomes_a_cap():
 
 
 def test_whole_world_is_too_large_not_empty():
-    r = _resolve({"type": "bbox", "bbox": [-180, -90, 180, 90]})
-    assert r.area_km2 == pytest.approx(510.066e6, rel=1e-4)
     with pytest.raises(ApiError) as e:
-        r.check_area(LIMIT_POINTS_KM2, "hotspots")
+        resolve(PARSE({"type": "bbox", "bbox": [-180, -90, 180, 90]}), REGIONS, AdminStore(Path("/x")),
+                max_area_km2=LIMIT_POINTS_KM2, what="hotspots")
     assert e.value.status == 422 and e.value.code == "too_large"
     assert "limit for hotspots is 500,000 km²" in e.value.message
+    assert e.value.details["area_km2"] == pytest.approx(510.066e6, rel=1e-4)
+
+
+def test_area_limit_is_checked_before_scanning_cells(monkeypatch):
+    import app.aoi as aoi_mod
+    monkeypatch.setattr(aoi_mod, "cells_in", lambda g: pytest.fail("cells scanned before the area check"))
+    with pytest.raises(ApiError):
+        resolve(PARSE({"type": "bbox", "bbox": [0, 0, 30, 30]}), REGIONS, AdminStore(Path("/x")),
+                max_area_km2=1000)
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan"), 1e308, 600])
+def test_non_finite_or_absurd_coordinates(bad):
+    e = _error(_poly((0, 0), (1, 0), (bad, 1), (0, 0)))
+    assert e.code == "invalid_aoi"
+
+
+def test_thin_diagonal_sliver_is_refused_cheaply():
+    # Tiny area, but its bounding box covers 160° × 160° of cells (2.56M).
+    e = _error(_poly((-80, -80), (80, 80), (80, 80.001), (-80, -80)))
+    assert e.code == "invalid_aoi" and e.details["cells_scanned"] > 1_500_000
+
+
+def test_many_parts_count_together():
+    # Six slivers of 300k candidate cells each: fine alone, refused together.
+    parts = [[[[x, -30], [x + 50, 30], [x + 50, 30.001], [x, -30]]] for x in (-170, -115, -60, -5, 50, 105)]
+    assert _resolve({"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": parts[:1]}})
+    e = _error({"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": parts}})
+    assert e.code == "invalid_aoi" and e.details["cells_scanned"] > 1_500_000
 
 
 @pytest.mark.parametrize("aoi,code,status", [
