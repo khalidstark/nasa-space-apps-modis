@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- H1 overpass alignment + strata (`pipeline/almatafi/harmonize/`) — Khalid (Claude), branch `khalid/h1-align-strata`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -49,6 +49,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 5. D3 grid — PR #5
 6. B1 API skeleton + AOI parsing — PR #6
 7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+8. H1 overpass alignment + strata — PR #8
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -72,6 +73,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 2 — Khalid (7)
+- Did: H1. `almatafi/harmonize/align.py` decides which platform stands for each month (Terra → Aqua → S-NPP, NOAA-20 for S-NPP outages), lines the platforms up per cell-month, attaches the grid.md §6 strata with their fallback chain, and builds the overlap pairs for the three conversion steps. On mock: 18 Terra months, 115 Aqua, 175 S-NPP, and NOAA-20 fills exactly the planted Jul–Aug 2022 outage. 127 pipeline tests pass.
+- Next: H2 conversion models, H3 validation.
+- Broken / blocked: an outage is detected from coverage day counts. NOAA-20 must have observed ≥ 15% more of the month than S-NPP, because quiet days look like gaps on small areas.
 
 ### Nov 2 — Khalid (6)
 - Did: B2. `/api/calendar`, `/api/stats`, `/api/hotspots` per api.md, on the mock grid and clean points. On mock: Río Negro Jul 2026 VIIRS = z 30.2, rank 1, unusual_high; Nile Delta Oct 2026 also unusual_high; Nile Delta October hotspots return in 0.06 s. 85 backend + 110 pipeline tests pass. Also fixed 2 security findings in B1's AOI parser (Infinity/NaN hang, unbounded cell scan) on PR #6.
