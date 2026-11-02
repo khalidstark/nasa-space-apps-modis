@@ -144,3 +144,38 @@ def test_real_app_identifies_itself(tmp_path):
     ua = app.state.search.client.headers["user-agent"]
     assert ua.startswith("almatafi/0.1") and "ops@example.org" in ua
     assert json.dumps(ua)  # plain text
+
+
+# --- security review fixes
+
+def test_many_tiny_parts_terminate_under_the_cap():
+    squares = [[[[x * 0.01, y * 0.01], [x * 0.01 + 0.005, y * 0.01], [x * 0.01 + 0.005, y * 0.01 + 0.005],
+                  [x * 0.01, y * 0.01 + 0.005], [x * 0.01, y * 0.01]]] for x in range(40) for y in range(40)]
+    item = KAFR | {"geojson": {"type": "MultiPolygon", "coordinates": squares}}  # 1,600 parts, 8,000 points
+    fake = Fake(lambda req: httpx.Response(200, json=[item]))
+    geom = shape(fake.client().search("x", 1)[0]["geometry"])
+    assert shapely.get_num_coordinates(geom) <= 2000 and geom.geom_type in ("Polygon", "MultiPolygon")
+
+
+def test_lock_is_not_held_during_the_request():
+    fake = Fake()
+    n = fake.client()
+
+    def check(req):
+        assert not n.lock.locked()  # other searches can use the cache meanwhile
+        return httpx.Response(200, json=[KAFR])
+
+    fake.answer = check
+    assert n.search("Kafr", 1)[0]["name"] == "Kafr El Sheikh"
+
+
+def test_slots_are_booked_and_a_long_queue_is_refused():
+    fake = Fake()
+    n = fake.client()
+    n.last_request = fake.now + 2.5        # three requests already booked ahead of us
+    n.search("a", 1)
+    assert fake.slept == [pytest.approx(3.5)]
+    n.last_request = fake.now + 10         # the queue is too long: fail fast
+    with pytest.raises(Exception) as e:
+        n.search("b", 1)
+    assert e.value.status == 502 and "busy" in e.value.message
