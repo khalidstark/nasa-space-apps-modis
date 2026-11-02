@@ -60,3 +60,12 @@ Choices the contract leaves open:
 - **180° meridian:** AOIs crossing it are refused for GeoTIFF; export each side.
 
 `GET /api/validation` serves `data/validation/validation.json` as it is (H3), or answers 503 until it exists.
+
+## Place search (B3b)
+
+`GET /api/search?q=Kafr%20El%20Sheikh&limit=5` proxies Nominatim:
+
+- **Usage policy:** an identifying User-Agent (`almatafi/0.1 (NASA Space Apps Cairo; $ALMATAFI_CONTACT)`), at most 1 request per second across the whole server, and results cached 24 h by normalized query and limit.
+- **Results:** `name`, `display_name`, `kind`, `centroid` `[lon, lat]`, `bbox` `[w, s, e, n]`, and `geometry` (polygons simplified to ≤ 2,000 vertices; `null` for points and lines, so the UI offers a radius).
+- **Errors:** any upstream failure becomes `502 upstream_error` with a generic message and is not cached.
+- **Settings:** `ALMATAFI_NOMINATIM_URL` (default `https://nominatim.openstreetmap.org/search`), `ALMATAFI_CONTACT`. Before the public demo, set the contact to a real email, as Nominatim asks.
