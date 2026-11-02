@@ -295,3 +295,43 @@ def test_trend():
 
 def test_round_half_up():
     assert [analytics.round_half_up(x) for x in (0.5, 1.5, 2.5, 2.49)] == [1, 2, 3, 2]
+
+
+# --- security review fixes
+
+def test_errors_do_not_reveal_server_paths(tmp_path):
+    c = TestClient(create_app(Settings(data_dir=tmp_path, today=TODAY)))
+    for path, body in [("calendar", {"aoi": RIO}), ("calendar", {"aoi": RIO, "view": "modis"}),
+                       ("hotspots", {"aoi": NILE_BOX, "start": "2026-10-01", "end": "2026-10-02"})]:
+        r = c.post(f"/api/{path}", json=body)
+        assert r.status_code == 503
+        assert str(tmp_path) not in r.text and "/" not in str(r.json()["error"]["details"])
+
+
+def test_hotspots_match_a_brute_force_count(client, data):
+    from almatafi.ingest import read_clean
+    tri = [[30.53, 30.52], [31.97, 30.58], [31.21, 31.47], [30.53, 30.52]]  # edges cut through cells
+    d = _hot(client, aoi={"type": "polygon", "geometry": {"type": "Polygon", "coordinates": [tri]}},
+             include_filtered=True, limit=50000).json()
+    pts = read_clean(data / "clean")
+    pts = pts[(pts["acq_datetime_utc"] >= "2026-10-01") & (pts["acq_datetime_utc"] < "2026-11-01")]
+    inside = shapely.contains_xy(Polygon(tri), pts["lon"].to_numpy(), pts["lat"].to_numpy())
+    assert d["total"] == int(inside.sum()) > 0
+
+
+def test_hotspots_refuse_thin_slivers(client):
+    sliver = [[-60, -40], [60, 40], [60, 40.0001], [-60, -40]]  # tiny area, huge bbox
+    r = _hot(client, aoi={"type": "polygon", "geometry": {"type": "Polygon", "coordinates": [sliver]}})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_aoi"
+
+
+def test_hotspots_across_the_antimeridian(client):
+    r = _hot(client, aoi={"type": "bbox", "bbox": [179.5, -17.0, -179.5, -16.0]})
+    assert r.status_code == 200 and r.json()["total"] == 0
+
+
+def test_hotspots_row_cap(client, monkeypatch):
+    import app.routes as routes
+    monkeypatch.setattr(routes, "MAX_HOTSPOT_ROWS", 10)
+    r = _hot(client)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "too_large"

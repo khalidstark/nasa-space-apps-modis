@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from almatafi.grid import keep_filter
 
 from app import analytics
-from app.aoi import LIMIT_GRID_KM2, LIMIT_POINTS_KM2, Aoi, resolve
+from app.aoi import LIMIT_GRID_KM2, LIMIT_POINTS_KM2, Aoi, cells_touching, resolve
 from app.errors import ApiError
 from app.meta import build_meta
 from app.series import UNITS, YM, Reader, months, parse_ym
@@ -27,6 +27,10 @@ View = Literal["harmonized", "modis", "viirs"]
 Metric = Literal["detections", "fire_days"]
 FIRST_MONTH: YM = (2000, 11)  # Terra's first FIRMS data
 MAX_HOTSPOT_DAYS = 366
+# A 500k km² AOI touches ~5k cells at the equator and ~25k near 80°; slivers beyond this are refused.
+MAX_HOTSPOT_WINDOW = 200_000
+# Points read before the exact shape test. Far above any real 366-day, 500k km² query.
+MAX_HOTSPOT_ROWS = 1_000_000
 
 
 class CalendarRequest(BaseModel):
@@ -190,7 +194,9 @@ def hotspots(body: HotspotsRequest, request: Request):
         raise ApiError(422, "too_large", f"Date span is {span} days; the limit for hotspots is {MAX_HOTSPOT_DAYS}.",
                        {"days": span, "limit_days": MAX_HOTSPOT_DAYS})
     aoi = _resolve(request, body.aoi, LIMIT_POINTS_KM2, "hotspots")
-    reader = Reader(request.app.state.data, aoi.cell_ids, _today(request))
+    # Filter by the cells the shape touches, not its bbox: a thin or 180°-crossing shape
+    # has a small area but a huge bbox.
+    reader = Reader(request.app.state.data, cells_touching(aoi.geometry, MAX_HOTSPOT_WINDOW), _today(request))
     reader.points_view()
 
     w, s, e, n = aoi.geometry.bounds
@@ -202,8 +208,12 @@ def hotspots(body: HotspotsRequest, request: Request):
              f"lat BETWEEN {s} AND {n}", f"lon BETWEEN {w} AND {e}"]
     if not body.include_filtered:
         where.append(keep_filter(30))
-    df = reader.con.sql(f"""SELECT {", ".join(POINT_COLUMNS)} FROM pts WHERE {" AND ".join(where)}
-                            ORDER BY acq_datetime_utc DESC, point_id""").df()
+    df = reader.con.sql(f"""SELECT {", ".join(POINT_COLUMNS)} FROM pts JOIN aoi_cells USING (cell_id)
+                            WHERE {" AND ".join(where)}
+                            ORDER BY acq_datetime_utc DESC, point_id LIMIT {MAX_HOTSPOT_ROWS + 1}""").df()
+    if len(df) > MAX_HOTSPOT_ROWS:
+        raise ApiError(422, "too_large", "Too many hotspots in this area and period; narrow the dates or the area.",
+                       {"limit_points": MAX_HOTSPOT_ROWS})
     # The bbox query is a prefilter; keep only points inside the actual shape.
     df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
 

@@ -237,6 +237,21 @@ def cells_in(geom) -> tuple[np.ndarray, bool]:
     return np.unique(np.concatenate(touched)), True
 
 
+def cells_touching(geom, max_window: int) -> np.ndarray:
+    """Every cell the shape overlaps, centre inside or not. Points inside the shape can only
+    lie in these cells, so it's a tight prefilter for point queries."""
+    parts = list(getattr(geom, "geoms", [geom]))
+    scanned = sum(_window_size(p) for p in parts)
+    if scanned > max_window:
+        raise _invalid("Shape spans too wide an extent for point queries; draw a smaller or more compact area.",
+                       cells_scanned=scanned, limit=max_window)
+    shapely.prepare(geom)
+    hits = []
+    for ids, lon, lat in (_grid_window(p) for p in parts):
+        hits.append(ids[shapely.intersects(geom, shapely.box(lon - 0.05, lat - 0.05, lon + 0.05, lat + 0.05))])
+    return np.unique(np.concatenate(hits))
+
+
 def resolve(aoi, regions: dict, admin: AdminStore, max_area_km2: float | None = None,
             what: str = "this request") -> ResolvedAoi:
     """Pass max_area_km2 so the size limit is checked before any cells are scanned."""

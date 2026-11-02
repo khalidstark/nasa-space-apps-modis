@@ -7,6 +7,7 @@ or in the future); `0` = observed, nothing detected.
 from __future__ import annotations
 
 import calendar
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -19,6 +20,8 @@ from almatafi.grid import keep_filter
 
 from app.data import DataStore
 from app.errors import ApiError
+
+log = logging.getLogger(__name__)
 
 YM = tuple[int, int]
 
@@ -87,9 +90,10 @@ class Reader:
     def current(self) -> YM:
         return self.today.year, self.today.month
 
-    def _need(self, path, what: str):
+    def _need(self, path, what: str, dataset: str):
         if not path.exists():
-            raise ApiError(503, "data_unavailable", f"{what} is not loaded yet.", {"missing": str(path)})
+            log.warning("data_unavailable: %s missing at %s", dataset, path)  # path stays in the server log
+            raise ApiError(503, "data_unavailable", f"{what} is not loaded yet.", {"dataset": dataset})
         return path.as_posix()
 
     def monthly(self, view: str, metric: str, first: YM, last: YM) -> Monthly:
@@ -99,7 +103,7 @@ class Reader:
         return self._raw(view, metric, wanted)
 
     def _harmonized(self, metric: str, wanted: list[YM]) -> Monthly:
-        path = self._need(self.data.harmonized, "Harmonized data")
+        path = self._need(self.data.harmonized, "Harmonized data", "harmonized")
         col = "value" if metric == "detections" else "value_fire_days"
         meta = pq.read_schema(path).metadata or {}
         if b"covered_start" in meta and b"covered_end" in meta:
@@ -129,8 +133,8 @@ class Reader:
         return out
 
     def _raw(self, view: str, metric: str, wanted: list[YM]) -> Monthly:
-        grid = self._need(self.data.grid, "Grid data")
-        cov = self._need(self.data.coverage, "Coverage data")
+        grid = self._need(self.data.grid, "Grid data", "grid")
+        cov = self._need(self.data.coverage, "Coverage data", "coverage")
         plats = ", ".join(f"'{p}'" for p in VIEW_PLATFORMS[view])
         if metric == "detections":
             sql = f"""SELECT year, month, SUM(detections) FROM read_parquet('{grid}') JOIN aoi_cells USING (cell_id)
@@ -172,7 +176,8 @@ class Reader:
     def points_view(self) -> None:
         clean = self.data.clean
         if not self.data.has_points():
-            raise ApiError(503, "data_unavailable", "Hotspot points are not loaded yet.", {"missing": str(clean)})
+            log.warning("data_unavailable: points missing at %s", clean)
+            raise ApiError(503, "data_unavailable", "Hotspot points are not loaded yet.", {"dataset": "points"})
         self.con.execute(f"""CREATE OR REPLACE VIEW pts AS SELECT * FROM read_parquet(
             '{clean.as_posix()}/sensor=*/year=*/*.parquet', hive_partitioning = true)""")
         mask = self.data.root / "grid" / "static_mask.parquet"
