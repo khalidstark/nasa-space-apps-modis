@@ -40,7 +40,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X5 FIRMS download tool (R1 prep, tested on fakes only) — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -60,6 +60,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 15. X2 backend deploy setup (Docker + Render) — PR #15
 16. X3 demo-region cache — PR #16
 17. X4 mock fidelity (real FIRMS layout) — PR #17
+18. X5 FIRMS download tool — PR #18
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -83,6 +84,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (17)
+- Did: X5. `python -m almatafi.fetch countries …` downloads the yearly country files (standard processing, no key). `… nrt --bbox …` fills the months after standard processing from the area API in 5-day requests, starting the day after `data_availability` says standard data ends, so nothing overlaps. Every file is checked (FIRMS header, 400 MB cap, FIRMS host over https only), written atomically, and logged with its SHA-256 in `manifest.json`. Reruns skip finished files; 429/5xx are retried; one bad file doesn't stop the run; the MAP_KEY never reaches logs, manifest or file names. Fetched files ingest as is (test). Tested on a fake FIRMS only, nothing downloaded. 164 pipeline tests pass.
+- Next: X6 `/nrt`, X7 OpenAPI + contract 1.1 notes. On Nov 13: R1 is `fetch countries` for Egypt, Argentina, Chile, then `fetch nrt` for the demo bboxes.
+- Broken / blocked: country names must be FIRMS's spelling (`United_States`); check the list on the first real run.
 
 ### Nov 3 — Khalid (16)
 - Did: X4. Checked the real FIRMS formats online (API docs, the FIRMS API tutorial's real output, the yearly country file URLs); notes in `docs/firms-research.md`. The mock now looks like a real Nov 13 download: one folder per product (`modis`, `viirs-snpp`, `viirs-noaa20`, `viirs-noaa21`), and the last 4 months as NRT files (`{year}_nrt.csv`, versions `6.1NRT`/`2.0NRT`, no `type` column). NOAA-21 starts 2023-03-01 (FIRMS's date). New tests: NRT rows ingest with no fire type, and static sources stay out of the NRT months through the mask. Río Negro Jul 2026 is in the NRT part and is still flagged. 153 pipeline + 169 backend tests pass.
