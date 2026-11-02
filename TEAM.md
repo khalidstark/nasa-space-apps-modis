@@ -40,7 +40,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X6 `/nrt` live layer (R4, tested on fakes only) — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -61,6 +61,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 16. X3 demo-region cache — PR #16
 17. X4 mock fidelity (real FIRMS layout) — PR #17
 18. X5 FIRMS download tool — PR #18
+19. X6 `/nrt` live hotspots — PR #19
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -84,6 +85,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (18)
+- Did: X6 (R4 early). `POST /api/nrt` returns the last 1–10 days of hotspots for any AOI ≤ 500k km², live from the FIRMS area API (5-day requests, all NRT sources), as the same GeoJSON as `/hotspots`. Rows go through the pipeline's `clean()` and the grid filter, so live points match archive points. 15-minute cache, our own transaction budget (1,000 per 10 min), clear 502/503 errors, and the MAP_KEY never reaches a response or a log. Also made `/hotspots` features always print UTC times (a local-timezone DuckDB connection would have shifted them by 2 hours in Cairo). Tested against a fake FIRMS only. 180 backend tests pass.
+- Next: X7 OpenAPI snapshot + contract 1.1 notes, then frontend (Khalid asked me to start it: U1–U6).
+- Broken / blocked: needs a real MAP_KEY on the server to work (Render env var `FIRMS_MAP_KEY`).
 
 ### Nov 3 — Khalid (17)
 - Did: X5. `python -m almatafi.fetch countries …` downloads the yearly country files (standard processing, no key). `… nrt --bbox …` fills the months after standard processing from the area API in 5-day requests, starting the day after `data_availability` says standard data ends, so nothing overlaps. Every file is checked (FIRMS header, 400 MB cap, FIRMS host over https only), written atomically, and logged with its SHA-256 in `manifest.json`. Reruns skip finished files; 429/5xx are retried; one bad file doesn't stop the run; the MAP_KEY never reaches logs, manifest or file names. Fetched files ingest as is (test). Tested on a fake FIRMS only, nothing downloaded. 164 pipeline tests pass.

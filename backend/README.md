@@ -79,6 +79,24 @@ Choices the contract leaves open:
 - **Errors:** unknown country → 404; upstream failure → 502.
 - **Prefetch before the demo** (no request waits for a download then): `uv run python -m app.admin EGY:1 ARG:1 CHL:1`.
 
+## Live hotspots (X6, `/api/nrt`)
+
+`POST /api/nrt` with `{aoi, days (1–10, default 7), sensors, include_filtered, limit}` returns the last days of hotspots anywhere, live from the FIRMS area API, in the `/hotspots` shape plus `source: "nrt"` and `meta.fetched_at`.
+
+- **Request splitting:** FIRMS serves at most 5 days per request, so 7 days is 5 + 2. Sources: `MODIS_NRT` and the three VIIRS NRT products. An AOI crossing 180° is queried as two boxes, never more.
+- **Same rows as the archive:** rows go through the pipeline's `clean()` (same checks, same `point_id`) and the grid's filter (MODIS confidence ≥ 30, no VIIRS `low`, the static-source mask), then the exact AOI shape.
+- **Limits:**
+  - AOI ≤ 500,000 km², checked before any request.
+  - Answers are cached 15 minutes, up to 32 of them.
+  - The backend allows itself 1,000 FIRMS transactions per 10 minutes (FIRMS allows 5,000) and answers 503 `upstream_busy` past that.
+- **Errors:**
+  - No `FIRMS_MAP_KEY`: 503 `data_unavailable`, and `/api/health` shows `sources.nrt: false`.
+  - FIRMS errors, "Invalid MAP_KEY.", HTML pages and network failures: 502 `upstream_error`.
+- **Key:** it never reaches a response or a log line.
+- **Testing:** tested against a fake FIRMS only.
+
+Contract note: api.md's `days` 1–10 is kept by splitting requests; `include_filtered` and `limit` are new and work like `/hotspots`.
+
 ## Deploy (X2)
 
 ```

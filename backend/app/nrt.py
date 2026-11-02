@@ -1,0 +1,182 @@
+"""POST /api/nrt: the last days of hotspots anywhere, live from the FIRMS area API (api.md §2.6).
+
+The MAP_KEY stays here: it never reaches the browser, the logs or an error message.
+FIRMS answers at most 5 days per request, so longer windows are split. Rows go through
+the pipeline's own `clean()` (same checks, same point_id) and the grid's filter, so live
+points look exactly like archive points. Answers are cached for 15 minutes, and the
+backend keeps its own transaction budget well under FIRMS's 5,000 per 10 minutes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import threading
+import time
+from collections import OrderedDict, deque
+from datetime import date, timedelta
+from typing import Callable, Literal
+
+import duckdb
+import httpx
+import pandas as pd
+import shapely
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from almatafi.grid import keep_filter
+from almatafi.ingest import FirmsFormatError, clean, read_firms_csv
+
+from app.aoi import LIMIT_POINTS_KM2, Aoi
+from app.errors import ApiError
+from app.meta import build_meta, now_utc
+from app.routes import _resolve, _today, feature
+
+router = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
+
+FIRMS_API = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+SOURCES = {"MODIS": ("MODIS_NRT",), "VIIRS": ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")}
+MAX_DAYS_PER_CALL = 5          # FIRMS DAY_RANGE limit
+CACHE_TTL_S = 15 * 60
+CACHE_MAX = 32               # answers can be tens of MB; the free host has 512 MB
+BUDGET = 1000                  # FIRMS transactions we allow ourselves per window (FIRMS allows 5,000)
+BUDGET_WINDOW_S = 10 * 60
+MAX_BYTES = 50 * 1024 * 1024
+MODIS_MIN_CONFIDENCE = 30      # same as the grid build (almatafi.grid.build default)
+
+
+class NrtRequest(BaseModel):
+    aoi: Aoi
+    days: int = Field(default=7, ge=1, le=10)
+    sensors: list[Literal["MODIS", "VIIRS"]] = Field(default=["MODIS", "VIIRS"], min_length=1)
+    include_filtered: bool = False
+    limit: int = Field(default=5000, ge=1, le=50000)
+
+
+def windows(today: date, days: int) -> list[tuple[date, int]]:
+    """(first day, length) chunks of at most 5 days covering today − (days − 1) … today."""
+    first, out = today - timedelta(days=days - 1), []
+    while first <= today:
+        n = min(MAX_DAYS_PER_CALL, (today - first).days + 1)
+        out.append((first, n))
+        first += timedelta(days=n)
+    return out
+
+
+def boxes(geometry) -> list[tuple[float, float, float, float]]:
+    """Query boxes: the AOI's bbox, or, when it crosses 180° (split into parts east and
+    west of it), one box per side. Never more than 2, so a many-island AOI stays cheap."""
+    w, s, e, n = geometry.bounds
+    parts = list(getattr(geometry, "geoms", [geometry]))
+    if len(parts) > 1 and e - w > 180:
+        sides = [[p for p in parts if p.centroid.x < 0], [p for p in parts if p.centroid.x >= 0]]
+        return [tuple(round(v, 4) for v in shapely.MultiPolygon(side).bounds) for side in sides if side]
+    return [tuple(round(v, 4) for v in (w, s, e, n))]
+
+
+class Firms:
+    def __init__(self, key: str | None, transport: httpx.BaseTransport | None = None,
+                 clock: Callable[[], float] = time.monotonic):
+        self.key = key
+        self.client = httpx.Client(transport=transport, timeout=30.0, follow_redirects=False,
+                                   headers={"User-Agent": "almatafi/0.1 (NASA Space Apps Cairo)"})
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.spent: deque[float] = deque()
+        self.cache: OrderedDict[tuple, tuple[float, pd.DataFrame, str]] = OrderedDict()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.key)
+
+    def _book(self, n: int) -> None:
+        with self.lock:
+            now = self.clock()
+            while self.spent and self.spent[0] <= now - BUDGET_WINDOW_S:
+                self.spent.popleft()
+            if len(self.spent) + n > BUDGET:
+                raise ApiError(503, "upstream_busy", "Live hotspots are busy; try again in a few minutes.",
+                               {"upstream": "firms"})
+            self.spent.extend([now] * n)
+
+    def _call(self, source: str, box, first: date, days: int) -> bytes:
+        area = ",".join(f"{v:g}" for v in box)
+        url = f"{FIRMS_API}/{self.key}/{source}/{area}/{days}/{first.isoformat()}"
+        try:
+            r = self.client.get(url)
+        except httpx.HTTPError as e:
+            log.warning("FIRMS %s %s: %s", source, first, type(e).__name__)
+            raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"}) from None
+        if r.status_code != 200 or len(r.content) > MAX_BYTES:
+            log.warning("FIRMS %s %s: HTTP %s, %d bytes", source, first, r.status_code, len(r.content))
+            raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"})
+        return r.content
+
+    def fetch(self, geometry, sensors: list[str], days: int, today: date) -> tuple[pd.DataFrame, str]:
+        """Clean points (all of them, unfiltered) for the AOI's boxes and the window. Cached."""
+        key = (hashlib.sha256(shapely.to_wkb(geometry)).hexdigest(), tuple(sorted(set(sensors))), days, today)
+        with self.lock:
+            hit = self.cache.get(key)
+            if hit and hit[0] > self.clock():
+                self.cache.move_to_end(key)
+                return hit[1], hit[2]
+        calls = [(src, box, first, n) for s in sorted(set(sensors)) for src in SOURCES[s]
+                 for box in boxes(geometry) for first, n in windows(today, days)]
+        self._book(len(calls))
+        frames = [self._parse(self._call(*c), c[0], today) for c in calls]
+        frames = [f for f in frames if len(f)]
+        df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        if len(df):
+            df = df.drop_duplicates("point_id")
+        fetched_at = now_utc()
+        with self.lock:
+            self.cache[key] = (self.clock() + CACHE_TTL_S, df, fetched_at)
+            if len(self.cache) > CACHE_MAX:
+                self.cache.popitem(last=False)
+        return df, fetched_at
+
+    @staticmethod
+    def _parse(body: bytes, source: str, today: date) -> pd.DataFrame:
+        if not body.strip():
+            return pd.DataFrame()  # FIRMS sends an empty body when nothing burned
+        try:
+            raw, sensor, _ = read_firms_csv(io.BytesIO(body))
+        except (FirmsFormatError, pd.errors.ParserError, UnicodeDecodeError):
+            # e.g. "Invalid MAP_KEY." or an HTML maintenance page; never log the body or the URL.
+            log.warning("FIRMS %s: not a FIRMS CSV (%d bytes)", source, len(body))
+            raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"}) from None
+        rows, _ = clean(raw, sensor, "nrt", today)
+        return rows
+
+
+def keep(df: pd.DataFrame, mask_path) -> pd.DataFrame:
+    """The grid's filter (almatafi.grid.keep_filter), run on the live rows."""
+    con = duckdb.connect()
+    con.execute("SET TimeZone = 'UTC'")  # otherwise timestamps come back in the server's local time
+    con.register("pts", df)
+    if mask_path.exists():
+        con.execute(f"CREATE VIEW mask AS SELECT cell_id FROM read_parquet('{mask_path.as_posix()}')")
+    else:
+        con.execute("CREATE VIEW mask AS SELECT 0::INTEGER AS cell_id WHERE false")
+    return con.execute(f"SELECT * FROM pts WHERE {keep_filter(MODIS_MIN_CONFIDENCE)}").df()
+
+
+@router.post("/nrt")
+def nrt(body: NrtRequest, request: Request):
+    firms: Firms = request.app.state.firms
+    if not firms.enabled:
+        raise ApiError(503, "data_unavailable", "Live hotspots are not configured on this server.", {"dataset": "nrt"})
+    aoi = _resolve(request, body.aoi, LIMIT_POINTS_KM2, "live hotspots")
+    df, fetched_at = firms.fetch(aoi.geometry, body.sensors, body.days, _today(request))
+    if len(df):
+        df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
+        if not body.include_filtered and len(df):
+            df = keep(df, request.app.state.data.root / "grid" / "static_mask.parquet")
+        df = df.sort_values(["acq_datetime_utc", "point_id"], ascending=[False, True]).reset_index(drop=True)
+    total = len(df)
+    meta = build_meta(request.app.state.data.data_version(), aoi) | {"fetched_at": fetched_at}
+    return {"type": "FeatureCollection",
+            "features": [feature(r) for r in df.head(body.limit).itertuples(index=False)] if total else [],
+            "total": total, "truncated": total > body.limit, "source": "nrt", "meta": meta}
