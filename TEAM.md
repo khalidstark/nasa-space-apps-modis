@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X7 OpenAPI snapshot + contract 1.1 notes — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -61,6 +61,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 17. X4 mock fidelity (real FIRMS layout) — PR #17
 18. X5 FIRMS download tool — PR #18
 19. X6 `/nrt` live hotspots — PR #19
+20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -84,6 +85,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (19)
+- Did: X7. `contracts/openapi.json` is generated from the backend (`python -m app.openapi`), and a test fails when it's stale. `contracts/CHANGES-1.1.md` lists every point where the code goes beyond or differs from the 1.0 contracts (21 items, with checkboxes) for us to agree on together. 182 backend tests pass.
+- Next: frontend (Khalid's go-ahead): F3 Next.js skeleton, then U1–U6.
+- Broken / blocked: CHANGES-1.1 needs both of us before it goes into the contract files.
 
 ### Nov 3 — Khalid (18)
 - Did: X6 (R4 early). `POST /api/nrt` returns the last 1–10 days of hotspots for any AOI ≤ 500k km², live from the FIRMS area API (5-day requests, all NRT sources), as the same GeoJSON as `/hotspots`. Rows go through the pipeline's `clean()` and the grid filter, so live points match archive points. 15-minute cache, our own transaction budget (1,000 per 10 min), clear 502/503 errors, and the MAP_KEY never reaches a response or a log. Also made `/hotspots` features always print UTC times (a local-timezone DuckDB connection would have shifted them by 2 hours in Cairo). Tested against a fake FIRMS only. 180 backend tests pass.
