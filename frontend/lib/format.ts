@@ -4,9 +4,9 @@ export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "
 export const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
   "October", "November", "December"];
 
-/** Lightness-ordered fire ramp from the mockup (dark → bright), readable for colour-blind viewers. */
-export const RAMP = ["#2D1B4E", "#4A1F6E", "#75257A", "#E0605A", "#F2884A", "#FBB45C", "#FCE3A0"];
-export const ZERO = "#182033";
+/** Lightness-ordered ember ramp (dark → bright, inferno-like), readable for colour-blind viewers. */
+export const RAMP = ["#3A1F2B", "#5E2236", "#8C2B35", "#C2412C", "#E9702A", "#F7A43C", "#FFDA7A"];
+export const ZERO = "#262019";
 
 export function ym(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, "0")}`;
@@ -58,7 +58,7 @@ export function cellColor(v: number | null, max: number): string | null {
 
 /** Text colour that stays readable on a ramp colour (dark ink on the bright end). */
 export function inkOn(v: number | null, max: number): string {
-  return v !== null && rampIndex(v, max) >= 4 ? "#1A0F05" : "#EEF2F8";
+  return v !== null && rampIndex(v, max) >= 4 ? "#1C0F04" : "#F2EBE1";
 }
 
 export const STATUS = {

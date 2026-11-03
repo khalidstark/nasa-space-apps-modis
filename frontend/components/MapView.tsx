@@ -1,7 +1,8 @@
 "use client";
 
-// The explorer map (U2): NASA GIBS imagery (no key needed), the area of interest, the selected
-// month's hotspots (click one for details), and drawing a polygon or box with Terra Draw.
+// The explorer map (U2): a labelled dark basemap, NASA GIBS imagery one click away (no key
+// needed), the area of interest, the selected month's hotspots (click one for details), and
+// drawing a polygon or box with Terra Draw.
 
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
@@ -52,48 +53,60 @@ maplibregl.addProtocol("gibs", (params, abort) => slot(async () => {
 }));
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-const STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    // A dependable dark basemap under the NASA imagery: where a GIBS tile is slow or fails,
-    // the map shows this instead of a hole.
-    carto: {
-      type: "raster", tileSize: 256, maxzoom: 18,
-      tiles: ["a", "b", "c"].map((h) => `https://${h}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png`),
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
-    },
-    relief: {
-      type: "raster", tileSize: 256, maxzoom: 8,
-      tiles: [`${GIBS}/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg`],
-      attribution: '<a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a> Blue Marble · fires: <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a>',
-    },
-    labels: { type: "raster", tileSize: 256, maxzoom: 13, tiles: [`${GIBS}/Reference_Labels_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png`] },
-    aoi: { type: "geojson", data: EMPTY },
-    hotspots: { type: "geojson", data: EMPTY },
-  },
-  layers: [
-    { id: "carto", type: "raster", source: "carto" },
-    { id: "relief", type: "raster", source: "relief", paint: { "raster-brightness-max": 0.55, "raster-saturation": -0.35 } },
-    { id: "labels", type: "raster", source: "labels", minzoom: 4, paint: { "raster-opacity": 0.85 } },
-    { id: "aoi-fill", type: "fill", source: "aoi", paint: { "fill-color": "#4C8DFF", "fill-opacity": 0.08 } },
-    { id: "aoi-line", type: "line", source: "aoi", paint: { "line-color": "#4C8DFF", "line-width": 2, "line-dasharray": [3, 2.5] } },
-    {
-      id: "hotspots", type: "circle", source: "hotspots",
-      paint: {
-        // Bigger and brighter with fire radiative power.
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["interpolate", ["linear"], ["get", "frp"], 0, 1.5, 50, 3.5],
-                          10, ["interpolate", ["linear"], ["get", "frp"], 0, 4, 50, 9]],
-        "circle-color": ["interpolate", ["linear"], ["get", "frp"], 0, "#E0605A", 10, "#FF7A1A", 50, "#FCE3A0"],
-        "circle-opacity": 0.9,
-        "circle-stroke-color": "#1A0F05", "circle-stroke-width": 0.5,
-      },
-    },
-    {
-      id: "hotspot-selected", type: "circle", source: "hotspots", filter: ["==", ["get", "point_id"], ""],
-      paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 },
-    },
-  ],
+// The base map: OpenFreeMap's dark vector style (OpenStreetMap data, no key). If it can't be
+// reached, a plain background keeps the area, hotspots and NASA imagery working.
+const BASE_STYLE = "https://tiles.openfreemap.org/styles/dark";
+const FALLBACK: maplibregl.StyleSpecification = {
+  version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#1B1F22" } }],
 };
+
+const SOURCES: maplibregl.StyleSpecification["sources"] = {
+  relief: {
+    type: "raster", tileSize: 256, maxzoom: 8,
+    tiles: [`${GIBS}/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg`],
+    attribution: '<a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a> Blue Marble · fires: <a href="https://firms.modaps.eosdis.nasa.gov/">NASA FIRMS</a>',
+  },
+  aoi: { type: "geojson", data: EMPTY },
+  hotspots: { type: "geojson", data: EMPTY },
+};
+
+// Under the base map's labels, so place names stay readable on the imagery.
+const IMAGERY: maplibregl.LayerSpecification = {
+  id: "relief", type: "raster", source: "relief", layout: { visibility: "none" },
+  paint: { "raster-brightness-max": 0.75, "raster-saturation": -0.2 },
+};
+
+const OVERLAYS: maplibregl.LayerSpecification[] = [
+  { id: "aoi-fill", type: "fill", source: "aoi", paint: { "fill-color": "#6BD0E4", "fill-opacity": 0.06 } },
+  { id: "aoi-line", type: "line", source: "aoi", paint: { "line-color": "#6BD0E4", "line-width": 2, "line-dasharray": [3, 2.5] } },
+  {
+    id: "hotspots", type: "circle", source: "hotspots",
+    paint: {
+      // Bigger and brighter with fire radiative power.
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, ["interpolate", ["linear"], ["get", "frp"], 0, 1.5, 50, 3.5],
+                        10, ["interpolate", ["linear"], ["get", "frp"], 0, 4, 50, 9]],
+      "circle-color": ["interpolate", ["linear"], ["get", "frp"], 0, "#C9472E", 10, "#F08A24", 50, "#FFE08A"],
+      "circle-opacity": 0.9,
+      "circle-stroke-color": "#1C0F04", "circle-stroke-width": 0.6,
+    },
+  },
+  {
+    id: "hotspot-selected", type: "circle", source: "hotspots", filter: ["==", ["get", "point_id"], ""],
+    paint: { "circle-radius": 9, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 },
+  },
+];
+
+async function loadStyle(): Promise<maplibregl.StyleSpecification> {
+  let base = FALLBACK;
+  try {
+    const res = await fetch(BASE_STYLE, { signal: AbortSignal.timeout(6000) });
+    if (res.ok) base = await res.json();
+  } catch { /* offline or blocked: the plain background will do */ }
+  const firstLabel = base.layers.findIndex((l) => l.type === "symbol");
+  const layers = [...base.layers];
+  layers.splice(firstLabel < 0 ? layers.length : firstLabel, 0, IMAGERY);
+  return { ...base, sources: { ...base.sources, ...SOURCES }, layers: [...layers, ...OVERLAYS] };
+}
 
 type Props = { hotspots?: Hotspots; loading: boolean };
 type Tool = "none" | "polygon" | "rectangle";
@@ -106,55 +119,63 @@ export default function MapView({ hotspots, loading }: Props) {
   // The shape the map opened on; a different one (a shared link restored a moment later) still gets fitted.
   const opened = useRef<Shape | null | undefined>(undefined);
   const [tool, setTool] = useState<Tool>("none");
+  const [imagery, setImagery] = useState(false);
   const { shape, aoiLabel, month, hotspot, setAoi, selectHotspot } = useSelection();
 
-  // Create the map once.
+  // Create the map once, when its style has arrived.
   useEffect(() => {
-    if (!el.current) return;
-    const start = useSelection.getState().shape;
-    opened.current = start;
-    const m = new maplibregl.Map({
-      container: el.current, style: STYLE, maxZoom: 12,
-      // Open straight on the area: no zoom animation, so no tiles fetched and thrown away.
-      ...(start ? { bounds: shapeBounds(start) as [number, number, number, number], fitBoundsOptions: { padding: 40, maxZoom: 10 } }
-                : { center: [0, 20] as [number, number], zoom: 1.5 }),
-      attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
-    });
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-    // style.load, not load: load waits for every tile, and GIBS tiles can be slow.
-    m.once("style.load", () => {
-      const td = new TerraDraw({
-        adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
-        modes: [
-          new TerraDrawPolygonMode({ styles: { fillColor: "#4C8DFF", fillOpacity: 0.15, outlineColor: "#4C8DFF", closingPointColor: "#FF7A1A" } }),
-          new TerraDrawRectangleMode({ styles: { fillColor: "#4C8DFF", fillOpacity: 0.15, outlineColor: "#4C8DFF" } }),
-          new TerraDrawRenderMode({ modeName: "static", styles: {} }),
-        ],
+    let cancelled = false;
+    let m: maplibregl.Map | null = null;
+    loadStyle().then((style) => {
+      if (cancelled || !el.current) return;
+      const start = useSelection.getState().shape;
+      opened.current = start;
+      const mm = new maplibregl.Map({
+        container: el.current, style, maxZoom: 12,
+        // Open straight on the area: no zoom animation, so no tiles fetched and thrown away.
+        ...(start ? { bounds: shapeBounds(start) as [number, number, number, number], fitBoundsOptions: { padding: 40, maxZoom: 10 } }
+                  : { center: [0, 20] as [number, number], zoom: 1.5 }),
+        attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
       });
-      td.start();
-      td.setMode("static");
-      draw.current = td;
-      setReady(true);
-    });
-    m.on("click", "hotspots", (e: MapLayerMouseEvent) => {
-      const f = e.features?.[0];
-      if (!f || f.geometry.type !== "Point") return;
-      const [lon, lat] = f.geometry.coordinates;
-      const p = f.properties as Record<string, unknown>;
-      // MapLibre flattens null properties away; put them back.
-      selectHotspot({
-        point_id: String(p.point_id), sensor: p.sensor as "MODIS" | "VIIRS", platform: String(p.platform),
-        acq_datetime_utc: String(p.acq_datetime_utc), daynight: p.daynight as "D" | "N",
-        frp: (p.frp as number) ?? null, confidence_class: p.confidence_class as "low" | "nominal" | "high",
-        confidence_pct: (p.confidence_pct as number) ?? null, fire_type: (p.fire_type as number) ?? null,
-        brightness_k: (p.brightness_k as number) ?? null, scan_km: (p.scan_km as number) ?? null,
-        track_km: (p.track_km as number) ?? null, cell_id: Number(p.cell_id), source: String(p.source), lon, lat,
+      mm.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+      // The base style names a few POI icons it has no sprite for; draw them as nothing.
+      mm.on("styleimagemissing", (e) => { if (!mm.hasImage(e.id)) mm.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+      // style.load, not load: load waits for every tile, and GIBS tiles can be slow.
+      mm.once("style.load", () => {
+        const td = new TerraDraw({
+          adapter: new TerraDrawMapLibreGLAdapter({ map: mm }),
+          modes: [
+            new TerraDrawPolygonMode({ styles: { fillColor: "#6BD0E4", fillOpacity: 0.15, outlineColor: "#6BD0E4", closingPointColor: "#F08A24" } }),
+            new TerraDrawRectangleMode({ styles: { fillColor: "#6BD0E4", fillOpacity: 0.15, outlineColor: "#6BD0E4" } }),
+            new TerraDrawRenderMode({ modeName: "static", styles: {} }),
+          ],
+        });
+        td.start();
+        td.setMode("static");
+        draw.current = td;
+        setReady(true);
       });
+      mm.on("click", "hotspots", (e: MapLayerMouseEvent) => {
+        const f = e.features?.[0];
+        if (!f || f.geometry.type !== "Point") return;
+        const [lon, lat] = f.geometry.coordinates;
+        const p = f.properties as Record<string, unknown>;
+        // MapLibre flattens null properties away; put them back.
+        selectHotspot({
+          point_id: String(p.point_id), sensor: p.sensor as "MODIS" | "VIIRS", platform: String(p.platform),
+          acq_datetime_utc: String(p.acq_datetime_utc), daynight: p.daynight as "D" | "N",
+          frp: (p.frp as number) ?? null, confidence_class: p.confidence_class as "low" | "nominal" | "high",
+          confidence_pct: (p.confidence_pct as number) ?? null, fire_type: (p.fire_type as number) ?? null,
+          brightness_k: (p.brightness_k as number) ?? null, scan_km: (p.scan_km as number) ?? null,
+          track_km: (p.track_km as number) ?? null, cell_id: Number(p.cell_id), source: String(p.source), lon, lat,
+        });
+      });
+      mm.on("mouseenter", "hotspots", () => { mm.getCanvas().style.cursor = "pointer"; });
+      mm.on("mouseleave", "hotspots", () => { mm.getCanvas().style.cursor = ""; });
+      map.current = mm;
+      m = mm;
     });
-    m.on("mouseenter", "hotspots", () => { m.getCanvas().style.cursor = "pointer"; });
-    m.on("mouseleave", "hotspots", () => { m.getCanvas().style.cursor = ""; });
-    map.current = m;
-    return () => { draw.current?.stop(); m.remove(); map.current = null; draw.current = null; };
+    return () => { cancelled = true; draw.current?.stop(); m?.remove(); map.current = null; draw.current = null; };
   }, [selectHotspot]);
 
   // A finished drawing becomes the area of interest.
@@ -192,6 +213,14 @@ export default function MapView({ hotspots, loading }: Props) {
     (m.getSource("hotspots") as GeoJSONSource).setData(hotspots ?? EMPTY);
   }, [ready, hotspots]);
 
+  // NASA imagery on or off (hidden layers fetch no tiles). The basemap stays underneath, so a
+  // slow or failed GIBS tile shows the map instead of a hole.
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    m.setLayoutProperty("relief", "visibility", imagery ? "visible" : "none");
+  }, [ready, imagery]);
+
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
@@ -208,6 +237,7 @@ export default function MapView({ hotspots, loading }: Props) {
   }
 
   return (
+    <figure className="mapwrap">
     <div className="map">
       <div ref={el} className="map-canvas" role="region" aria-label={`Map of ${aoiLabel}`} />
       <div className="maptools" role="group" aria-label="Draw an area">
@@ -226,7 +256,7 @@ export default function MapView({ hotspots, loading }: Props) {
       <div className="maplabel">
         {aoiLabel}{month && <> · <strong>{monthLabel(month, false)}</strong></>}
         {loading && <span className="muted"> · loading…</span>}
-        {hotspots && !loading && <span className="muted"> · {hotspots.features.length.toLocaleString("en-US")} hotspots</span>}
+        {hotspots && !loading && <span className="muted"> · {hotspots.features.length.toLocaleString("en-US")} detections</span>}
       </div>
       {tool !== "none" && (
         <div className="maphelp" role="status">
@@ -234,11 +264,16 @@ export default function MapView({ hotspots, loading }: Props) {
           {" "}<button type="button" className="linkish" onClick={() => pick(tool)}>Cancel</button>
         </div>
       )}
-      <div className="maplegend" aria-hidden="true">
-        <span><i className="dot" />Hotspot (bigger = more fire power)</span>
-        <span><i className="dash" />Your area</span>
+      <div className="maplayers" role="group" aria-label="Base map">
+        <button type="button" aria-pressed={!imagery} onClick={() => setImagery(false)}>Map</button>
+        <button type="button" aria-pressed={imagery} onClick={() => setImagery(true)}>NASA imagery</button>
       </div>
     </div>
+    <figcaption className="maplegend">
+      <span><i className="dot" />One raw detection from any satellite; bigger means more fire power.</span>
+      <span><i className="dash" />Your area.</span>
+    </figcaption>
+    </figure>
   );
 }
 

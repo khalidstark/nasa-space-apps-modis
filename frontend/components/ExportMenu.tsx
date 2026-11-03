@@ -3,6 +3,7 @@
 // Exports and the share link (U5).
 
 import { useState } from "react";
+import Popover from "./Popover";
 import { ApiError, type ExportRequest } from "@/lib/api";
 import { download } from "@/lib/download";
 import { monthDays } from "@/lib/format";
@@ -19,13 +20,13 @@ export default function ExportMenu({ latest }: { latest: string | null }) {
   const monthRange = s.month ? monthDays(s.month) : null;
   const lastMonth = s.end ?? latest ?? s.month ?? s.start;
   const items: Item[] = [
-    { id: "csv", label: "CSV", title: "Hotspots of the selected month, as CSV",
+    { id: "csv", label: "Hotspots, CSV", title: "Every hotspot of the selected month, one row each",
       body: () => monthRange && { aoi: s.aoi, what: "hotspots", format: "csv", start: monthRange[0], end: monthRange[1], sensors: sensorsFor(s.view) } },
-    { id: "geojson", label: "GeoJSON", title: "Hotspots of the selected month, as GeoJSON",
+    { id: "geojson", label: "Hotspots, GeoJSON", title: "The same points, for QGIS or any web map",
       body: () => monthRange && { aoi: s.aoi, what: "hotspots", format: "geojson", start: monthRange[0], end: monthRange[1], sensors: sensorsFor(s.view) } },
-    { id: "geotiff", label: "GeoTIFF", title: "The selected month on the 0.1° grid, as a Cloud-Optimized GeoTIFF",
+    { id: "geotiff", label: "Grid, GeoTIFF", title: "The selected month on the 0.1° grid (Cloud-Optimized GeoTIFF)",
       body: () => s.month === null ? null : { aoi: s.aoi, what: "grid", format: "geotiff", start: s.month, end: s.month, view: s.view, metric: s.metric } },
-    { id: "calendar", label: "Calendar CSV", title: "Every month of the calendar, as CSV",
+    { id: "calendar", label: "Calendar, CSV", title: "Every month in the calendar, one row each",
       body: () => ({ aoi: s.aoi, what: "calendar", format: "csv", start: s.start, end: lastMonth, view: s.view, metric: s.metric }) },
   ];
 
@@ -33,9 +34,10 @@ export default function ExportMenu({ latest }: { latest: string | null }) {
     const body = item.body();
     if (!body) return setMsg("Pick a month in the calendar first.");
     setBusy(item.id);
-    setMsg(null);
+    setMsg("Preparing the file…");
     try {
       await download(body);
+      setMsg(null);
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : "The export failed.");
     } finally {
@@ -55,13 +57,21 @@ export default function ExportMenu({ latest }: { latest: string | null }) {
 
   return (
     <div className="exports">
-      <span className="muted" style={{ fontSize: 13 }}>Export</span>
-      {items.map((it) => (
-        <button key={it.id} type="button" className="chip-btn" title={it.title} disabled={busy !== null} onClick={() => run(it)}>
-          {busy === it.id ? "…" : it.label}
-        </button>
-      ))}
-      <button type="button" className="chip-btn" onClick={share} aria-label="Copy a link to this view">Share</button>
+      <Popover label="Download" align="end">
+        {(close) => (
+          <ul className="menu" aria-label="Downloads">
+            {items.map((it) => (
+              <li key={it.id}>
+                <button type="button" disabled={busy !== null} onClick={() => { run(it); close(); }}>
+                  <strong>{busy === it.id ? "Preparing…" : it.label}</strong>
+                  <span>{it.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Popover>
+      <button type="button" className="chip-btn" onClick={share}>Copy link</button>
       <span role="status" className="export-msg">{msg}</span>
     </div>
   );

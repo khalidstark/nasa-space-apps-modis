@@ -45,7 +45,7 @@ export default function HotspotPanel({ data, loading, error, selected, onSelect 
                 return (
                   <li key={p.point_id}>
                     <button type="button" aria-pressed={on} onClick={() => onSelect({ ...p, lon, lat })}>
-                      <span className="mono">{fmt(p.frp, 1)} MW</span>
+                      <strong>{fmt(p.frp, 1)} MW</strong>
                       <span className="muted">{utcLabel(p.acq_datetime_utc).split(",")[0]} · {p.sensor}</span>
                     </button>
                   </li>
