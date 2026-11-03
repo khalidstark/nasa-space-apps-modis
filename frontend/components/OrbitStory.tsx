@@ -31,36 +31,13 @@ export default function OrbitStory({ n }: { n: StoryNumbers }) {
   const root = useRef<HTMLElement>(null);
   const gl = useRef<HTMLCanvasElement>(null);
   const film = useRef<HTMLCanvasElement>(null);
-  const filmState = useRef<{ dive: Sequence | null; smoke: Sequence | null; lastP: number; w: number; h: number; light: string }>(
-    { dive: null, smoke: null, lastP: -1, w: 0, h: 0, light: "" });
+  const filmState = useRef<{ dive: Sequence | null; smoke: Sequence | null; p: number; onStage: boolean; lastP: number; light: string }>(
+    { dive: null, smoke: null, p: 0, onStage: false, lastP: -1, light: "" });
 
-  // The film loads once the reader starts scrolling (or after a few seconds).
-  const loadFilm = () => {
-    const f = filmState.current;
-    if (f.dive || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    f.dive = loadSequence(frameUrls("/media/dive", DIVE_FRAMES));
-    f.smoke = loadSequence(frameUrls("/media/smoke", SMOKE_FRAMES));
-  };
-  useEffect(() => {
-    const id = window.setTimeout(loadFilm, 4000);
-    return () => clearTimeout(id);
-  }, []);
-
-  useOrbitStage(root, gl, "landing", 6, (p, onStage) => {
-    const f = filmState.current, canvas = film.current, section = root.current;
-    if (!canvas || !section) return; // unmounting: the refs are already released
-    if (p > 0.4) loadFilm();
-    const seqIn = span(p, SEQ_IN);
-    section.dataset.phase = p < 0.5 ? "hero" : seqIn > 0.6 ? (p > 7.2 ? "light" : "film") : "orbit";
-    // Film: dive, then the smoke flight, then into the page's light colour.
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (w !== f.w || h !== f.h) {
-      const d = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
-      f.w = w; f.h = h; f.lastP = -1;
-    }
-    canvas.style.opacity = String(seqIn);
-    if (seqIn > 0 && onStage && Math.abs(p - f.lastP) > 0.0005 && f.dive && f.smoke) {
+  // Film: dive, then the smoke flight, then into the page's light colour.
+  const drawFilm = () => {
+    const f = filmState.current, canvas = film.current, p = f.p, seqIn = span(p, SEQ_IN);
+    if (canvas && seqIn > 0 && f.onStage && Math.abs(p - f.lastP) > 0.0005 && f.dive && f.smoke) {
       const ctx = canvas.getContext("2d")!, W = canvas.width, H = canvas.height;
       f.light ||= getComputedStyle(document.documentElement).getPropertyValue("--light-warm").trim() || "#F6EEE3";
       ctx.clearRect(0, 0, W, H);
@@ -75,6 +52,46 @@ export default function OrbitStory({ n }: { n: StoryNumbers }) {
       if (light > 0) { ctx.globalAlpha = light; ctx.fillStyle = f.light; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
       if (ok) f.lastP = p;
     }
+  };
+
+  // The film loads once the reader starts scrolling (or after a few seconds).
+  const loadFilm = () => {
+    const f = filmState.current;
+    if (f.dive || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The stage only ticks on change, so a frame that arrives while the reader holds still redraws here.
+    const redraw = () => { f.lastP = -1; drawFilm(); };
+    f.dive = loadSequence(frameUrls("/media/dive", DIVE_FRAMES), redraw);
+    f.smoke = loadSequence(frameUrls("/media/smoke", SMOKE_FRAMES), redraw);
+  };
+  useEffect(() => {
+    const id = window.setTimeout(loadFilm, 4000);
+    return () => clearTimeout(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Size the film canvas here, not in the frame loop: reading clientWidth there forced a layout
+  // after the chapter styles were written. No more pixels than the 1600×900 frames show under
+  // cover framing (a 2× backing store only upscaled them, at four times the fill cost).
+  useEffect(() => {
+    const canvas = film.current!, f = filmState.current;
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect;
+      const d = Math.min(window.devicePixelRatio || 1, Math.max(1, Math.min(1600 / w, 900 / h)));
+      canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
+      f.lastP = -1; drawFilm(); // setting the size cleared it
+    });
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
+
+  useOrbitStage(root, gl, "landing", 6, (p, onStage) => {
+    const f = filmState.current, canvas = film.current, section = root.current;
+    if (!canvas || !section) return; // unmounting: the refs are already released
+    if (p > 0.4) loadFilm();
+    const seqIn = span(p, SEQ_IN);
+    section.dataset.phase = p < 0.5 ? "hero" : seqIn > 0.6 ? (p > 7.2 ? "light" : "film") : "orbit";
+    canvas.style.opacity = String(seqIn);
+    f.p = p; f.onStage = onStage;
+    drawFilm();
     return { pause: seqIn > 0.999 };
   });
 
