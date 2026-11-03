@@ -36,10 +36,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 3 (Nov 9 → Nov 12): (I1 in progress)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
+- **Before R3** (pipeline, Khalid's area): X18 ingest holds a whole run in memory as text (~0.5–0.7 KB per row), so a global VIIRS year needs ~10–30 GB. Ingest per file or in chunks. Details: `docs/reviews/pr-04-d2-ingest.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #4 review fixes (ingest keeps other files' points on re-run, small checks) — Claude, branch `claude/project-checkout-ijjqao`
 - I1 staging deploy + auto-deploy on merge to `main` — Hamza (with Claude), branch `hamza/i1-deploy`. Backend: rootless Podman on Hamza's VPS behind a Cloudflare Tunnel; frontend: Cloudflare Workers static assets. Agreed with Khalid.
 
 ### In review (PR open, merge in this order)
@@ -92,6 +92,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude (4)
+- Did: reviewed PR #4 (10 findings, `docs/reviews/pr-04-d2-ingest.md`). Fixed: a second file for the same year no longer deletes the first one's points (merged, archive copy wins over NRT); platform end dates, non-finite values and `instrument` are checked; `point_id` text no longer depends on pandas iteration; the re-run test now tests something. Added X18 (ingest memory) to the Board. Merged `main` into PR #4.
+- Next: Khalid looks at the fixes in his area; review PR #5 (D3 grid).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Claude (3)
 - Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
