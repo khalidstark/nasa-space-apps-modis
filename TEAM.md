@@ -41,11 +41,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Exports are built in memory: the biggest allowed hotspot GeoJSON (200k points) takes ~400 MB, after a query that loads up to 1M points before checking the cap; stream it or lower the cap. The `/nrt` cache keeps up to 32 answers as DataFrames (each FIRMS call may bring 50 MB of CSV, ~100 MB in pandas), and X10's longer ranges share it: cap it by rows or bytes. Details: `docs/reviews/pr-06-b1-api.md`, `pr-11-b3a-export.md`, `pr-19-x6-nrt.md`
 - **Before the demo** (from the PR #24 review, frontend, Hamza's area): X23 share links with a searched place's outline can be too long to open: the outline goes in the URL as base64 JSON (search keeps up to 2,000 vertices) and Cloudflare refuses URLs over 32 KB (414). 1,000 vertices make 32 KB, Chukotka's 1,759 make 57 KB. Encode shapes compactly (polyline algorithm, 5 decimals: ~12 KB for 2,000 vertices) or put the place search in the link. Details: `docs/reviews/pr-24-u5-share.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (in `CHANGES-1.1.md`; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#25 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: add both to `docs/method.md` at PR #26 and to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
+- **Open from the PR #1–#26 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: in `docs/method.md` since the PR #26 review; add both to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #26 review (X8 submission drafts + docs/method.md) — Hamza
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. X8 submission drafts + docs/method.md — PR #26
@@ -99,6 +99,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (27)
+- Did: reviewed PR #26 (`docs/reviews/pr-26-x8-submission.md`). Added two limitations to `docs/method.md` §7: static-source cells are masked for the whole record, and the Terra-only months (2001-01 → 2002-06) are unreliable where Terra sees little (X22). The submission drafts keep every result as `[real]`; their stale demo link and model list are fixed at the top of the stack. Merged `main` into PR #26.
+- Next: review PR #27 (X9 Nov 13 runbook + build script).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (26)
 - Did: reviewed PR #25 (`docs/reviews/pr-25-u6-landing.md`). No code fixes. The built landing and Method pages carry their numbers in the HTML and label the mock data. The Method page's Limits lack the static-mask and Terra-only limitations; they go in at PR #26 (docs) and PR #34 (page), since X15 rewrites the page in between. Merged `main` into PR #25.
@@ -234,6 +239,14 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 3 — Khalid (25)
+- Did: X8.
+  - `docs/submission.md` drafts the Space Apps project page (title, summary, details, NASA data used, AI disclosure, links), the 7 slides and the 30 second video, matching the Cairo rules (30 s video or exactly 7 slides, local form first).
+  - `docs/method.md` is the full method, mock numbers marked, ready for R6 to swap in the real ones.
+  - `docs/registration.md` on main is now short and plain.
+- Next: X9, a Nov 13 runbook with one script that runs fetch → ingest → grid → harmonize → cache → bundle, tested end to end on mock.
+- Broken / blocked: every `[real]` in submission.md waits for R2.
 
 ### Nov 3 — Khalid (24)
 - Did: U6.
