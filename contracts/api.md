@@ -1,6 +1,6 @@
 # API contract
 
-Version 1.0 · 2026-11-01
+Version 1.0.1 · 2026-11-03
 
 Base path: `/api`. JSON in, JSON out (UTF-8), except file downloads from `/export`. The backend returns the **same shapes on mock and real data**. The FIRMS MAP_KEY lives only on the backend and is never sent to the browser.
 
@@ -12,7 +12,7 @@ Every query takes exactly one of these. The backend turns all of them into one p
 
 ```jsonc
 { "type": "polygon", "geometry": { "type": "Polygon", "coordinates": [[[31.0,30.5],[31.6,30.5],[31.6,31.2],[31.0,31.2],[31.0,30.5]]] } }  // or MultiPolygon
-{ "type": "bbox",    "bbox": [31.0, 30.5, 31.6, 31.2] }             // [west, south, east, north]
+{ "type": "bbox",    "bbox": [31.0, 30.5, 31.6, 31.2] }             // [west, south, east, north]; west > east crosses 180°
 { "type": "point",   "lat": 30.8, "lon": 31.3, "radius_km": 50 }     // radius 1..500
 { "type": "admin",   "admin_id": "EGY-ADM1-..." }                   // from /api/admin
 { "type": "region",  "region_id": "nile-delta" }                    // from /api/regions
@@ -33,11 +33,11 @@ Limits (else `422 too_large` / `422 invalid_aoi`):
 |---|---|---|
 | `view` | `harmonized`, `modis`, `viirs` | `harmonized` |
 | `metric` | `detections`, `fire_days` | `detections` |
-| `status` | `unusual_high` (z ≥ 2), `above_normal` (1 ≤ z < 2), `normal`, `below_normal` (z ≤ −1) | |
+| `status` | `unusual_high` (z ≥ 2), `above_normal` (1 ≤ z < 2), `normal`, `below_normal` (z ≤ −1); see §2.4 when `z` is null | |
 | `sensor` | `MODIS`, `VIIRS` | |
 | `platform` | `Terra`, `Aqua`, `SNPP`, `NOAA20`, `NOAA21` | |
 
-Raw views: `modis` = Terra + Aqua raw detections; `viirs` = SNPP raw detections (null before 2012-02). They exist to show *why* harmonization is needed; the UI must warn that raw views are not comparable across 2012.
+Raw views use **one platform per month**, so two satellites never add up to a fake doubling: `modis` = Aqua raw values (Terra before 2002-07); `viirs` = SNPP raw values (null before 2012-02; NOAA-20 from 2026-11, since S-NPP ended on 2026-11-02). They exist to show *why* harmonization is needed; the UI must warn that raw views are not comparable across 2012.
 
 ### 1.3 Months and nulls
 
@@ -50,7 +50,7 @@ Raw views: `modis` = Terra + Aqua raw detections; `viirs` = SNPP raw detections 
 "meta": {
   "data_version": "mock-20261103",
   "generated_at": "2026-11-03T14:02:11Z",
-  "aoi": { "area_km2": 6840.2, "cells": 61, "bbox": [31.0, 30.5, 31.6, 31.2], "coarse_warning": false }
+  "aoi": { "area_km2": 4454.0, "cells": 42, "bbox": [31.0, 30.5, 31.6, 31.2], "coarse_warning": false }
 }
 ```
 
@@ -137,7 +137,7 @@ Response:
   "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "matrix": [[12, 9, 7, 14, 22, 35, 31, 25, 70, 210, 265, 52], "…", [15, 11, 9, 16, 30, 41, 33, 28, 88, 412, null, null]],
   "origin": [["converted_terra", "…"], "…", ["observed_snpp", "…", null, null]],
-  "year_totals": [762, "…", 683],
+  "year_totals": [752, "…", 683],
   "month_medians": [13, 10, 8, 15, 25, 38, 31, 26, 75, 228, 270, 55],
   "max": 412,
   "partial_month": null,
@@ -189,8 +189,10 @@ Response:
 - `percentile` = % of baseline years with a strictly lower value (0..100, integer).
 - `rank` = 1 for the highest value among baseline years + the target year.
 - `z` = (value − mean) / sd (sample sd); `null` when sd = 0.
-- `status` from `z` as in §1.2.
-- `partial`, for the current month: `{ "days_observed": 14, "comparison": "same_days_previous_years" }`. Baseline values are then summed over the same day range of each past year.
+- `status` from `z` as in §1.2, with two cases where `z` cannot decide:
+  - fewer than 3 baseline years: `status` is `null` (not enough history to say what is normal);
+  - `sd` = 0 (every baseline year had the same value, e.g. 0): compare `value` with `mean` directly: equal → `normal`, higher → `unusual_high`, lower → `below_normal`.
+- `partial`, for the current month: `{ "days_observed": 14, "comparison": "same_days_previous_years" }`. Each baseline year's value is then scaled to the same day range (days 1..`days_observed`), as described in `data-products.md` §5.
 - Floats are rounded to 1 decimal.
 
 ### 2.5 `POST /api/hotspots`
@@ -223,7 +225,7 @@ Response: GeoJSON FeatureCollection plus members `truncated`, `total`, `meta`.
         "acq_datetime_utc": "2026-10-14T11:24:00Z", "daynight": "D",
         "frp": 6.4, "confidence_class": "nominal", "confidence_pct": null,
         "fire_type": 0, "brightness_k": 331.2, "scan_km": 0.41, "track_km": 0.38,
-        "cell_id": 4325712, "source": "archive" } }
+        "cell_id": 4354512, "source": "archive" } }
   ],
   "total": 1287, "truncated": false,
   "meta": { "...": "see §1.4" }
@@ -297,4 +299,5 @@ The Explorer keeps its state in the query string so a link reproduces the view:
 
 ## Changelog
 
+- 1.0.1 (2026-11-03): fixed worked examples (hotspot `cell_id`, 2001 `year_total`, `meta.aoi` area and cell count); bbox west > east crosses 180°; raw views use one platform per month; `status` when `z` is null; how a partial month's baseline is scaled.
 - 1.0 (2026-11-01): first version.
