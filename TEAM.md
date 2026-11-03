@@ -103,6 +103,11 @@ _Newest first. One entry per work session._
 - Next: Khalid looks at the fixes in his area and picks up X19; review PR #7 (B2 `/calendar`, `/stats`, `/hotspots`) and check the `series.py` SQL paths there.
 - Broken / blocked: nothing.
 
+### Nov 3 — Hamza (with Claude) (2)
+- Did: fixed the globe flickering while scrolling (landing and Method pages). Single frames went fully black: the Earth shader's rim took `pow()` of `1 - dot(N, V)`, which rounds a hair below 0 where the globe faces the camera; on Apple GPUs that is NaN, and the bloom pass spreads one NaN pixel over the whole frame. Clamped it (`frontend/lib/orbit/shaders.ts`, one line, commit 91c156a on PR #34 since `main` doesn't have the globe yet). Measured on the live site while scrolling: 19 black frames in 1,249 before, 0 in 1,812 after. Not a deploy or VPS problem.
+- Next: Khalid, this touches X15's shader; it reaches `main` with PR #34.
+- Broken / blocked: nothing.
+
 ### Nov 3 — Hamza (6)
 - Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
 - Next: Khalid looks at the fixes in his area; add the static-mask limitation to the Method page (PR #26); review PR #6 (B1 API skeleton + AOI parsing).
