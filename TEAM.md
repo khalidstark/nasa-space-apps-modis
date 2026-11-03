@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- U1 + U3 + U4 explorer core (layout, shared state, burning calendar, stats, hotspot details) — Khalid, with Khalid's go-ahead (partner: take over any U task you want)
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -63,6 +63,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 19. X6 `/nrt` live hotspots — PR #19
 20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
 21. F3 frontend skeleton (Next.js) — PR #21
+22. U1 + U3 + U4 explorer core — PR #22
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -86,6 +87,16 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (21)
+- Did: U1 + U3 + U4 (explorer core), on the real API with mock data.
+  - `/explore` has the mockup's layout: demo-region pills; area panel (box, lat/lon + radius, admin areas through `/api/admin`); year range; harmonized/raw view with the raw-data warning; detections/fire days.
+  - The burning calendar is a grid of real buttons (arrow keys move, every cell has a spoken label with value and origin). It has the mockup's lightness-ordered ramp, "not observed" cells, a partial-month marker, year totals and month medians.
+  - The stats panel shows count, status, median, mean ± sd, z, rank, percentile, baseline, trend and the coarse-area warning. The hotspot panel shows the month's total and the strongest fires to pick from.
+  - One shared zustand selection links everything; TanStack Query caches each request.
+  - Checked at 1440 px and a true 390 px phone width. 16 frontend tests.
+- Next: U2 map (MapLibre + NASA GIBS imagery, hotspot dots, Terra Draw polygon/box, place search).
+- Broken / blocked: headless Chrome on macOS can't go below 500 px, so phone screenshots must load the page in a 390 px iframe.
 
 ### Nov 3 — Khalid (20)
 - Did: F3 frontend skeleton, since Khalid asked me to start the frontend. Next.js 16 (App Router) + TypeScript in `frontend/`, with the mockup's fonts and colour tokens in plain CSS, a shared nav and footer, and stub pages for `/`, `/explore`, `/method`. `lib/api.ts` is a typed client: request types are generated from `contracts/openapi.json` (`npm run gen:api`), response types are written from api.md, and errors use the api.md error shape. CI's `grid-ts` job became a `frontend` job: npm ci, API types up to date, lint, typecheck, tests (12), build.
