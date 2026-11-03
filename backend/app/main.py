@@ -15,6 +15,8 @@ from app.aoi import AdminStore
 from app.config import Settings
 from app.data import DataStore
 from app.meta import build_meta
+from app.nrt import Firms
+from app.nrt import router as nrt_router
 from app.regions import REGIONS
 from app.export import router as export_router
 from app.routes import router
@@ -31,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.boundaries = GeoBoundaries(settings.geoboundaries_url, settings.data_dir / "admin")
     app.state.regions = REGIONS
     app.state.search = Nominatim(settings.nominatim_url, f"almatafi/0.1 (NASA Space Apps Cairo; {settings.contact})")
+    app.state.firms = Firms(settings.firms_map_key)
     app.state.started = time.monotonic()
     app.state.today = lambda: settings.today or datetime.now(timezone.utc).date()
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
@@ -60,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(export_router)
     app.include_router(search_router)
     app.include_router(admin_router)
+    app.include_router(nrt_router)
     return app
 
 
