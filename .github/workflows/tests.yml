@@ -31,8 +31,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
-      - run: uv sync --locked
-      - run: uv run --locked pytest -q
+      - run: uv sync --locked --all-extras
+      - run: uv run --locked --all-extras pytest -q
 
   backend:
     runs-on: ubuntu-latest
@@ -60,3 +60,21 @@ jobs:
         with:
           node-version: "22"
       - run: node --test frontend/lib/grid.test.ts
+
+  docker:
+    # The deploy image (backend/Dockerfile) builds, starts, and answers with its built-in mock data.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f backend/Dockerfile -t almatafi-api .
+      - run: docker run -d --name api -p 8000:8000 almatafi-api
+      - name: smoke test
+        run: |
+          for i in $(seq 1 60); do curl -sf localhost:8000/api/health && break; sleep 1; done
+          curl -sf localhost:8000/api/health | grep -q '"harmonized":true'
+          curl -sf -X POST localhost:8000/api/stats -H 'content-type: application/json' \
+            -d '{"aoi":{"type":"region","region_id":"rio-negro"},"month":"2026-07"}' | grep -q unusual_high
+          curl -sf localhost:8000/api/validation | grep -q leave-one-year-out
+      - if: failure()
+        run: docker logs api
