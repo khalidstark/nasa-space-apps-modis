@@ -122,6 +122,59 @@ def test_missing_clean_points(tmp_path):
         build(tmp_path / "nothing", tmp_path / "grid", tmp_path / "rep")
 
 
+# --- Review fixes (PR #5)
+
+def test_data_version_is_the_newest_build(tmp_path):
+    from almatafi.grid import data_version_of
+    ingest([_csv(tmp_path, [_m("2024-10-01")], "a.csv")], tmp_path / "clean", tmp_path / "rep", "archive",
+           today=date(2026, 11, 13))
+    ingest([_csv(tmp_path, [_m("2023-05-01")], "b.csv")], tmp_path / "clean", tmp_path / "rep", "nrt",
+           today=date(2026, 11, 1))
+    assert data_version_of(tmp_path / "clean") == "archive-20261113"  # not the alphabetical max
+
+
+def test_any_folder_name_works(tmp_path):
+    odd = tmp_path / "it's a \"test\""
+    ingest([_csv(tmp_path, [_m("2024-10-01")])], odd / "clean", odd / "rep", "mock", today=TODAY)
+    r = build(odd / "clean", odd / "grid", odd / "rep")
+    assert r["grid_rows"] == 1 and r["cells_with_fire"] == 1
+
+
+@pytest.mark.parametrize("threshold", [30, 50])
+def test_grid_records_its_confidence_threshold(tmp_path, threshold):
+    _build(tmp_path, [_m("2024-10-01"), _m("2024-10-02", latitude="10.0")], modis_min_confidence=threshold)
+    meta = pq.read_schema(tmp_path / "grid" / "grid_monthly.parquet").metadata
+    assert meta[b"modis_min_confidence"] == str(threshold).encode()
+
+
+def test_report_and_grid_use_the_same_filter():
+    import duckdb
+    import pyarrow as pa
+
+    from almatafi.grid import MASK_SCHEMA, drop_counts, keep_filter
+    con = duckdb.connect()
+    con.execute("""CREATE TABLE pts AS SELECT * FROM (VALUES
+        ('VIIRS', NULL, 'nominal', 0, 1), ('VIIRS', NULL, NULL, 0, 2), ('MODIS', 55, 'nominal', NULL, 3),
+        ('MODIS', 10, 'low', 0, 4), ('VIIRS', NULL, 'high', 2, 5))
+        AS t(sensor, confidence_pct, confidence_class, fire_type, cell_id)""")
+    con.register("mask", pa.table({"cell_id": pa.array([], pa.int32()), "months_flagged": pa.array([], pa.int16())},
+                                  schema=MASK_SCHEMA))
+    kept = con.sql(f"SELECT COUNT(*) FROM pts WHERE {keep_filter(30)}").fetchall()[0][0]
+    counts = drop_counts(con, 30)
+    assert kept == counts["kept"] == 2  # the NULL-confidence row is left out by both
+    assert counts == {"low_confidence": 2, "not_vegetation": 1, "static_mask": 0, "kept": 2}
+
+
+def test_partial_coverage_lists_quiet_months():
+    import pyarrow as pa
+
+    from almatafi.grid import partial_coverage
+    cov = pa.table({"platform": ["Aqua"] * 4, "year": [2024] * 4, "month": [1, 2, 3, 4],
+                    "observed_days": [5, 29, 12, 3]})
+    # January and April are Aqua's first and last months here, so only March counts.
+    assert partial_coverage(cov) == ["Aqua 2024-03 (12/31 days)"]
+
+
 def test_mock_totals_add_up(tmp_path):
     end = date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["nile-delta"]), tmp_path / "raw", seed=2026, end=end, messy_year=None)
