@@ -19,7 +19,7 @@ uv run python -m almatafi.grid          # → data/grid/ (monthly grid, coverage
 - **Spellings:** lenient. `T`/`aqua`/`NPP`/`N20`/`1`…, `l`/`low`/`Nominal`, `d`/`n`, unpadded times.
 - **Drop reasons:** each dropped row is counted once, under the first check it fails, in the contract's order. `bad_value` (unreadable confidence, brightness, scan, track or type) is an extra key not in the contract yet.
 - **Duplicates:** removed within a file and across files in the same run.
-- **Re-runs:** re-running replaces only the sensor/year partitions it touches.
+- **Re-runs:** new points are merged into the sensor/year partitions already there, so a second file for the same year (another country, satellite or the NRT tail) keeps the first one's points. A point already stored is kept once, archive copy first. To rebuild from scratch, delete `data/clean/` first (`scripts/build-data.sh` does).
 - **Reading back:** `almatafi.ingest.read_clean("data/clean")` gives a DataFrame with `sensor` and `year` restored. geopandas and DuckDB read the files directly.
 - **Memory:** one run holds its input in memory. For the real global archive, run one year at a time.
 
@@ -159,4 +159,4 @@ On the full mock:
 | M2 | 0.971 |
 | M1 | 0.966 |
 
-The 2012 jump against the true fires is 1.7–11.6× for the raw join and 0.97–1.02× harmonized.
+The 2012 jump against the true fires is 3.2–14.8× for the raw join (Aqua from July 2002, Terra before, like the app's raw MODIS view) and 0.97–1.02× harmonized. Over all cells: raw 4.6×, harmonized 1.03×.

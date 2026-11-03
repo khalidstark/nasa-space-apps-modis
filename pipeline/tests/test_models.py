@@ -150,7 +150,9 @@ def test_product_rows(built):
     assert ((h["value"] > 0) | (h["value_fire_days"] > 0)).all()
     observed = h["origin"] == "observed_snpp"
     assert h.loc[observed, "stratum_id"].isna().all() and h.loc[observed, "model"].isna().all()
-    assert h.loc[~observed, "stratum_id"].notna().all() and (h.loc[~observed, "model"] == "M1").all()
+    filled = h["origin"].isin(["filled_noaa20", "filled_noaa21"])
+    assert h.loc[~observed, "stratum_id"].notna().all() and (h.loc[~observed & ~filled, "model"] == "M1").all()
+    assert filled.any() and (h.loc[filled, "model"] == "M0").all()  # VIIRS → VIIRS is always M0
     dim = [calendar.monthrange(y, m)[1] for y, m in zip(h["year"], h["month"])]
     assert (h["value_fire_days"] <= np.array(dim)).all()
     assert set(h.loc[h["year"] < 2002, "origin"]) == {"converted_terra"}

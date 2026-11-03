@@ -127,3 +127,24 @@ def test_truth_is_skipped_on_real_data(run, tmp_path):
     r = build(tmp_path / "grid", tmp_path / "h", tmp_path / "rep", model="M0",
               validation_dir=tmp_path / "v", truth_dir=root / "raw" / "truth")
     assert r["mock_truth"] is None
+
+
+def test_raw_join_is_the_apps_raw_view():
+    """Raw MODIS = Aqua from July 2002, Terra before; never Terra + Aqua added up."""
+    from almatafi.harmonize.validate import annual_series
+
+    rows = [(y, m, p, 10) for y in (2001, 2002, 2003, 2011) for m in range(1, 13) for p in ("Terra", "Aqua")
+            if not (p == "Aqua" and (y, m) < (2002, 7))]
+    rows += [(2013, m, "SNPP", 40) for m in range(1, 13)]
+    grid = pd.DataFrame(rows, columns=["year", "month", "platform", "detections"])
+    harm = pd.DataFrame({"year": [2001], "month": [1], "value": [1.0]})
+    raw = annual_series(grid, harm, 2013)["raw"]
+    assert raw[2001] == raw[2002] == raw[2003] == raw[2011] == 120  # no doubling when Aqua starts
+    assert raw[2013] == 480
+
+
+def test_choose_model_counts_a_zero_r2():
+    from almatafi.harmonize.models import MODELS
+
+    cv = {m: {"scores": {"r2": 0.0 if m == "M1" else None}} for m in MODELS}
+    assert choose_model(cv) == "M1"  # 0 is a score, None isn't

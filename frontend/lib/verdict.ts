@@ -48,6 +48,11 @@ export function verdict(stats: Stats, metric: Metric, view: View = "harmonized")
   const median = b.median ?? 0;
 
   if (b.n_years === 0) return { headline, detail: "There are no past years to compare with yet.", tone: "none" };
+  // The backend gives no status when it has too few past years to judge (fewer than 3);
+  // don't call the month normal then.
+  if (stats.status === null) {
+    return { headline, detail: `Too few past years to say whether this ${month} is unusual.`, tone: "none" };
+  }
   if (v === 0 && median === 0) return { headline, detail: `None, as usual for ${month} here.`, tone: "normal" };
   if (median === 0) {
     const most = stats.rank === 1 ? ` The most for ${month} in ${years} years.` : "";
