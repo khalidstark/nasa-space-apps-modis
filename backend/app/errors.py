@@ -25,12 +25,14 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, e: RequestValidationError):
-        problems = [{"field": ".".join(str(p) for p in err["loc"][1:]), "problem": err["msg"]}
-                    for err in e.errors()]
+        # A JSON syntax error's location is a character offset, not a field: report it as the body.
+        problems = [{"field": "" if err["type"] == "json_invalid" else ".".join(str(p) for p in err["loc"][1:]),
+                     "problem": err["msg"]} for err in e.errors()]
         message = "; ".join(f"{p['field'] or 'body'}: {p['problem']}" for p in problems)
         return JSONResponse(_body("bad_request", message, {"problems": problems}), status_code=400)
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, e: HTTPException):
         code = {404: "not_found", 405: "bad_request"}.get(e.status_code, "bad_request")
-        return JSONResponse(_body(code, str(e.detail), {}), status_code=e.status_code)
+        # Keep the exception's headers (405 sends `Allow`).
+        return JSONResponse(_body(code, str(e.detail), {}), status_code=e.status_code, headers=e.headers)

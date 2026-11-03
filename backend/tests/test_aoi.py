@@ -172,3 +172,27 @@ def test_malformed_is_rejected_by_the_schema(aoi):
 def test_vertex_limit_counts_rings():
     ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 2000)]
     assert _resolve(_poly(*ring)).area_km2 > 0
+
+
+@pytest.mark.parametrize("lat,radius_km", [(89.5, 200), (86, 500), (90, 100), (-89.9, 500), (85, 500)])
+def test_circles_near_a_pole_keep_their_size(lat, radius_km):
+    # Around a pole the circle is closed along the pole, not widened into a whole polar cap
+    # (which made a 500 km circle at 86°N 3.6 times too big). (85, 500) doesn't reach the pole.
+    r = _resolve({"type": "point", "lat": lat, "lon": 20, "radius_km": radius_km})
+    assert r.area_km2 == pytest.approx(math.pi * radius_km**2, rel=0.01)
+    centre = cells.cell_id(lat, 20)
+    assert centre in r.cell_ids
+
+
+def test_shape_in_parts_on_both_sides_of_180_gets_a_small_crossing_bbox():
+    # Like Fiji or the Aleutians in geoBoundaries: separate parts, not one ring across 180°.
+    parts = [[[[177, -18], [179.9, -18], [179.9, -16], [177, -16], [177, -18]]],
+             [[[-180, -17], [-179.5, -17], [-179.5, -16.5], [-180, -16.5], [-180, -17]]]]
+    r = _resolve({"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": parts}})
+    assert r.bbox == [177.0, -18.0, -179.5, -16.0]
+
+
+def test_parts_far_apart_on_one_side_keep_a_normal_bbox():
+    parts = [[[[-10, 0], [-5, 0], [-5, 1], [-10, 1], [-10, 0]]], [[[5, 0], [10, 0], [10, 1], [5, 1], [5, 0]]]]
+    r = _resolve({"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": parts}})
+    assert r.bbox == [-10.0, 0.0, 10.0, 1.0]
