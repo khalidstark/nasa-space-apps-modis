@@ -5,7 +5,8 @@ Set ALMATAFI_DATA_URL to an https URL of a .tar.gz holding the data products
 to its checksum. The bundle is downloaded (size-capped), checked against the checksum,
 unpacked safely and swapped in. Without ALMATAFI_DATA_URL the built-in data is used.
 
-Make a bundle:  tar -czf almatafi-data.tar.gz -C data clean grid harmonized validation
+Make a bundle:  python -m app.cache            # demo-region cache for the new data
+                tar -czf almatafi-data.tar.gz -C data clean grid harmonized validation cache
                 shasum -a 256 almatafi-data.tar.gz
 """
 
@@ -69,6 +70,9 @@ def install(url: str, sha256: str, data_dir: Path, transport: httpx.BaseTranspor
             if (staged / name).exists():
                 shutil.rmtree(data_dir / name, ignore_errors=True)
                 shutil.move(str(staged / name), data_dir / name)
+        if not (staged / "cache").exists():
+            # The built-in demo cache belongs to the mock data; never serve it next to real data.
+            shutil.rmtree(data_dir / "cache", ignore_errors=True)
     marker.write_text(sha256 + "\n")
     return True
 

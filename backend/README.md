@@ -95,6 +95,23 @@ docker run -p 8000:8000 almatafi-api                     # http://localhost:8000
 - **Real data:** at start-up, `app/bootstrap.py` downloads the bundle at `ALMATAFI_DATA_URL` (https only, ≤ 4 GB). It verifies `ALMATAFI_DATA_SHA256` **before** unpacking, unpacks safely, and swaps in only the product folders in the bundle. If anything is wrong, the container exits instead of serving wrong data. Make a bundle with:
 
   ```
+  uv run python -m app.cache          # refresh the demo-region cache for the new data
   tar -czf almatafi-data.tar.gz -C data clean grid harmonized validation admin cache
   shasum -a 256 almatafi-data.tar.gz
   ```
+
+## Demo-region cache (X3)
+
+`python -m app.cache [--today YYYY-MM-DD]` saves the real endpoint responses for each demo region as static JSON in `data/cache/`:
+
+| File | Content |
+|---|---|
+| `index.json` | regions, `data_version`, when the cache was made, file sizes |
+| `{region_id}.json` | `region`; `calendar[view][metric]` (6 calendars); `stats["YYYY-MM"]` for every observed month; `hotspots["YYYY-MM"]` for the region's `default_month` |
+| `validation.json` | `/api/validation`, for the method page |
+
+The shapes are exactly the api.md responses, because the cache is made by calling the endpoints. On the mock: 8 s, 1.0 MB (Nile Delta) + 0.7 MB (Río Negro).
+
+- **Docker:** the image builds the cache for its built-in data.
+- **Real data:** a real data bundle should carry its own `cache/`. If it doesn't, the bootstrap deletes the mock cache rather than serve it next to real data.
+- **Frontend fallback:** copy `data/cache/` to the frontend's public folder (e.g. `frontend/public/cache/`). When the backend doesn't answer (the free Render plan sleeps), read `cache/{region_id}.json`. The data is the same; only the source differs.
