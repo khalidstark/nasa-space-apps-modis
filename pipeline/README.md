@@ -87,3 +87,31 @@ The run report (`data/reports/grid_*.json`) says how many points each filter rem
   | `noaa20_to_snpp` | 2018-04 |
 
   The target platform must have observed ≥ 90% of the month.
+
+### H2 · conversion models and the harmonized product
+
+```
+uv run python -m almatafi.harmonize [--model M0|M1|M2]   # → data/harmonized/ (10 s on the full mock)
+```
+
+- **Models** (`models.py`), fitted per stratum and pass, for every step and both metrics:
+
+  | Model | Formula |
+  |---|---|
+  | M0 | ratio, `k = Σy/Σx` |
+  | M1 | `log(1+y) = a + b·log(1+x)` |
+  | M2 | quantile mapping (101 quantiles) |
+
+  The source can't say where only the target saw fire, so converted values are 0 where the source saw nothing. M1 and M2 then carry a mass factor `s` so totals over the overlap match the target's.
+- **Applied** (`build.py`) to whichever platform stands for each month:
+
+  | Month | Conversion |
+  |---|---|
+  | S-NPP | unchanged |
+  | NOAA-20 fill | NOAA-20 → S-NPP |
+  | Aqua | Aqua → S-NPP |
+  | Terra | Terra → Aqua → S-NPP |
+
+  Day and night are converted separately, then summed.
+- **Outputs:** `harmonized_monthly.parquet` (metadata: `covered_start`, `covered_end`, `model`, `data_version`) and `models.parquet` (every fit; `r2_cv` from leave-one-year-out for the chosen model).
+- **On the mock**, against the true fires: the raw stitched series (MODIS before 2012, VIIRS after) jumps 1.9–12.6× at 2012. The harmonized series stays at 0.95–1.11× in all 6 regions.
