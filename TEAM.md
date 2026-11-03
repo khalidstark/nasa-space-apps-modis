@@ -39,11 +39,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #3 review fixes (mock generator crashes, stale files, planted-event check, messy faults) — Claude, branch `claude/project-checkout-ijjqao`
 - I1 staging deploy + auto-deploy on merge to `main` — Hamza (with Claude), branch `hamza/i1-deploy`. Backend: rootless Podman on Hamza's VPS behind a Cloudflare Tunnel; frontend: Cloudflare Workers static assets. Agreed with Khalid.
 
 ### In review (PR open, merge in this order)
-1. D1 mock generator — PR #3 (+ review fixes, `main` merged in)
+1. D1 mock generator — PR #3 (+ review fixes and firms-input 1.0.1, `main` merged in)
 2. D2 ingest → clean — PR #4
 3. D3 grid — PR #5
 4. B1 API skeleton + AOI parsing — PR #6
@@ -92,6 +91,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude (3)
+- Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
+- Next: Hamza OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Claude (2)
 - Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.

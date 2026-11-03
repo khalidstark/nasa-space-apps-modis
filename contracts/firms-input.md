@@ -1,8 +1,8 @@
 # FIRMS input contract
 
-Version 1.0 · 2026-11-01
+Version 1.0.1 · 2026-11-03
 
-What the pipeline reads from NASA FIRMS, and how every raw value is normalised. The mock generator (`pipeline/mock/`) must write files that pass this exact parser.
+What the pipeline reads from NASA FIRMS, and how every raw value is normalised. The mock generator (`pipeline/almatafi/mock/`, run `python -m almatafi.mock`) must write files that pass this exact parser.
 
 > Written from the FIRMS documentation, not checked against a real file yet. On the first real download, compare every column and enum below and fix this file (bump to 1.1). The parser must be strict about columns and lenient about enum spellings, because FIRMS archive, NRT and API files spell some values differently.
 
@@ -125,4 +125,5 @@ Dates are the start of usable FIRMS records as we understand them; check on the 
 
 ## Changelog
 
+- 1.0.1 (2026-11-03): mock generator path is `pipeline/almatafi/mock/` (text only).
 - 1.0 (2026-11-01): first version.
