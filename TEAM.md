@@ -46,7 +46,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- X25 animation jank and load freezes (landing globe, film, transitions, explorer entrance) — Hamza (with Claude), branch `hamza/x25-animation-jank`
 
 ### In review (PR open, merge in this order)
 - (nothing)
