@@ -296,6 +296,8 @@ export interface components {
              * @default 5000
              */
             limit?: number;
+            /** Platforms */
+            platforms?: ("Terra" | "Aqua" | "SNPP" | "NOAA20" | "NOAA21")[] | null;
             /**
              * Sensors
              * @default [

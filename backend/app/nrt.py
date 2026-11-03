@@ -39,10 +39,15 @@ log = logging.getLogger(__name__)
 FIRMS = "https://firms.modaps.eosdis.nasa.gov/api"
 FIRMS_API = f"{FIRMS}/area/csv"
 SOURCES = {"MODIS": ("MODIS_NRT",), "VIIRS": ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")}
-# Standard processing (older dates), and the first day each source has data.
-SP_SOURCES = {"MODIS": ("MODIS_SP",), "VIIRS": ("VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP")}
+# The first day each source has data.
 SOURCE_START = {"MODIS_SP": date(2000, 11, 1), "VIIRS_SNPP_SP": date(2012, 1, 20), "VIIRS_NOAA20_SP": date(2018, 4, 1),
                 "VIIRS_NOAA21_SP": date(2023, 3, 1), "VIIRS_NOAA20_NRT": date(2018, 4, 1), "VIIRS_NOAA21_NRT": date(2023, 3, 1)}
+# Each standard source with its NRT twin: NRT starts where that source's standard data ends.
+PAIRS = {"MODIS": [("MODIS_SP", "MODIS_NRT")],
+         "VIIRS": [("VIIRS_SNPP_SP", "VIIRS_SNPP_NRT"), ("VIIRS_NOAA20_SP", "VIIRS_NOAA20_NRT"),
+                   ("VIIRS_NOAA21_SP", "VIIRS_NOAA21_NRT")]}
+# FIRMS FAQ: Suomi NPP data delivery ceased on Nov. 2, 2026; no requests after that.
+SOURCE_END = {"VIIRS_SNPP_SP": date(2026, 11, 2), "VIIRS_SNPP_NRT": date(2026, 11, 2)}
 SP_LAG_DAYS = 120              # if data_availability can't be read: standard data ends about 4 months back
 AVAILABILITY_TTL_S = 6 * 3600
 MAX_DAYS_PER_CALL = 5          # FIRMS DAY_RANGE limit
@@ -79,15 +84,18 @@ def span_windows(first: date, last: date) -> list[tuple[date, int]]:
     return out
 
 
-def plan(sensors, first: date, last: date, sp_until: date) -> list[tuple[str, date, int]]:
-    """(source, first day, days) for a date range: standard products up to `sp_until`,
-    NRT after it, and no requests before a satellite flew."""
+def plan(sensors, first: date, last: date, sp_until: date | dict[str, date]) -> list[tuple[str, date, int]]:
+    """(source, first day, days) for a date range: each standard product up to its own last
+    day (`sp_until`, one date for all or one per SP source), its NRT twin after that, and no
+    requests before a satellite flew or after it stopped."""
     calls = []
     for s in sorted(set(sensors)):
-        for kind, lo, hi in (("sp", first, min(last, sp_until)), ("nrt", max(first, sp_until + timedelta(days=1)), last)):
-            for src in (SP_SOURCES if kind == "sp" else SOURCES)[s]:
-                lo_src = max(lo, SOURCE_START.get(src, lo))
-                calls += [(src, a, n) for a, n in span_windows(lo_src, hi)]
+        for sp, nrt in PAIRS[s]:
+            until = sp_until.get(sp, min(sp_until.values())) if isinstance(sp_until, dict) else sp_until
+            for src, lo, hi in ((sp, first, min(last, until)), (nrt, max(first, until + timedelta(days=1)), last)):
+                lo = max(lo, SOURCE_START.get(src, lo))
+                hi = min(hi, SOURCE_END.get(src, hi))
+                calls += [(src, a, n) for a, n in span_windows(lo, hi)]
     return calls
 
 
@@ -158,7 +166,8 @@ class Firms:
                 return hit[1], hit[2]
         query = self._boxes(geometry)
         calls = [(src, box, first, n) for s in sorted(set(sensors)) for src in SOURCES[s]
-                 for box in query for first, n in windows(today, days)]
+                 for box in query for first, n in windows(today, days)
+                 if SOURCE_END.get(src, first) >= first]  # S-NPP has stopped
         self._book(len(calls))
         df = self._collect(calls, geometry, today)
         fetched_at = now_utc()
@@ -168,21 +177,22 @@ class Firms:
                 self.cache.popitem(last=False)
         return df, fetched_at
 
-    def sp_until(self, today: date) -> date:
-        """Last day of standard processing (the older of MODIS and S-NPP), from FIRMS's
-        data_availability, cached; on any failure, today minus SP_LAG_DAYS."""
+    def sp_until(self, today: date) -> dict[str, date]:
+        """Last day of standard processing per SP source, from FIRMS's data_availability,
+        cached; a source it doesn't list (or any failure) gets today minus SP_LAG_DAYS."""
         with self.lock:
             hit = self.availability
             if hit and hit[0] > self.clock():
                 return hit[1]
-        until = today - timedelta(days=SP_LAG_DAYS)
+        lag = today - timedelta(days=SP_LAG_DAYS)
+        until = {sp: lag for pairs in PAIRS.values() for sp, _ in pairs}
         try:
             self._book(1)
             r = self.client.get(f"{FIRMS}/data_availability/csv/{self.key}/all")
             if r.status_code == 200:
                 rows = pd.read_csv(io.BytesIO(r.content), dtype=str)
                 ends = rows.set_index(rows["data_id"].str.strip())["max_date"]
-                until = min(date.fromisoformat(ends[k].strip()) for k in ("MODIS_SP", "VIIRS_SNPP_SP"))
+                until.update({k: date.fromisoformat(ends[k].strip()) for k in until if k in ends.index})
             else:
                 log.warning("FIRMS data_availability: HTTP %s", r.status_code)
         except ApiError:

@@ -20,6 +20,8 @@ import pyarrow.parquet as pq
 REPO = Path(__file__).resolve().parents[2]
 
 STATIC_MIN_MONTHS = 6  # a cell is masked when type 2 shows up in this many distinct months
+# Volcanoes (type 1) and offshore flares (type 3) are rarer per cell but just as persistent.
+OTHER_MIN_MONTHS = 2
 
 GRID_SCHEMA = pa.schema([
     ("cell_id", pa.int32()),
@@ -61,10 +63,14 @@ def data_version_of(clean: Path) -> str:
 
 
 def static_mask(con) -> pa.Table:
+    """Cells the archive flags as not vegetation often enough. NRT and API rows have no `type`,
+    so this mask is what keeps flares, volcanoes and offshore platforms out of those months."""
     return con.sql(f"""
-        SELECT cell_id, COUNT(DISTINCT year * 100 + month) AS months_flagged
-        FROM pts WHERE fire_type = 2
-        GROUP BY cell_id HAVING months_flagged >= {STATIC_MIN_MONTHS}
+        SELECT cell_id, CAST(COUNT(DISTINCT year * 100 + month) AS SMALLINT) AS months_flagged
+        FROM pts WHERE fire_type IN (1, 2, 3)
+        GROUP BY cell_id
+        HAVING COUNT(DISTINCT CASE WHEN fire_type = 2 THEN year * 100 + month END) >= {STATIC_MIN_MONTHS}
+            OR COUNT(DISTINCT CASE WHEN fire_type IN (1, 3) THEN year * 100 + month END) >= {OTHER_MIN_MONTHS}
         ORDER BY cell_id
     """).to_arrow_table()
 

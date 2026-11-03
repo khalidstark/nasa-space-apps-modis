@@ -50,7 +50,7 @@ def test_calendar_viirs_shape_and_nulls(client):
     d = _post(client, "calendar", aoi=RIO, start="2010-01", end="2026-10", view="viirs").json()
     assert d["years"] == list(range(2010, 2027)) and d["months"] == list(range(1, 13))
     assert len(d["matrix"]) == 17 and all(len(r) == 12 for r in d["matrix"])
-    assert "origin" not in d and d["unit"] == "VIIRS S-NPP detections per month"
+    assert "origin" not in d and d["unit"] == "VIIRS detections per month (S-NPP; NOAA-20 after S-NPP ended)"
     by_year = dict(zip(d["years"], d["matrix"]))
     assert all(v is None for v in by_year[2011]) and by_year[2012][0] is None  # null before 2012-02
     assert by_year[2012][1] is not None
@@ -71,8 +71,22 @@ def test_calendar_matches_the_grid(client, data):
     rows, cols = g["cell_id"] // 3600, g["cell_id"] % 3600
     lat, lon = (2 * rows + 1 - 1800) / 20, (2 * cols + 1 - 3600) / 20
     inside = lat.between(s, n) & lon.between(w, e)
-    want = g[inside & (g["year"] == 2015) & g["platform"].isin(["Terra", "Aqua"])].groupby("month")["detections"].sum()
+    # Raw MODIS is Aqua alone from July 2002: adding Terra would double the series when Aqua starts.
+    want = g[inside & (g["year"] == 2015) & (g["platform"] == "Aqua")].groupby("month")["detections"].sum()
     assert d["matrix"][0] == [int(want.get(m, 0)) for m in range(1, 13)]
+
+
+def test_raw_modis_has_no_jump_when_aqua_starts(client, data):
+    """Terra only until June 2002, then Aqua only: the same one-satellite series throughout."""
+    d = _post(client, "calendar", aoi=RIO, start="2002-01", end="2002-12", view="modis").json()
+    g = pd.read_parquet(data / "grid" / "grid_monthly.parquet")
+    rows, cols = g["cell_id"] // 3600, g["cell_id"] % 3600
+    lat, lon = (2 * rows + 1 - 1800) / 20, (2 * cols + 1 - 3600) / 20
+    g = g[lat.between(-41.8, -39.5) & lon.between(-71.8, -68.0) & (g["year"] == 2002)]
+    by = g.groupby(["platform", "month"])["detections"].sum()
+    want = [int(by.get(("Aqua" if m >= 7 else "Terra", m), 0)) for m in range(1, 13)]
+    assert d["unit"].startswith("MODIS detections per month (Aqua; Terra")
+    assert d["matrix"][0] == want
 
 
 def test_calendar_fire_days_never_exceed_detections(client):
@@ -110,8 +124,7 @@ def test_harmonized_missing_is_503(client):
     assert r.status_code == 503 and r.json()["error"]["code"] == "data_unavailable"
 
 
-@pytest.fixture
-def harmonized(tmp_path):
+def _harmonized_client(tmp_path, extra_meta=None):
     c1, c2 = cells.cell_id(30.55, 31.05), cells.cell_id(30.65, 31.15)
     rows = [  # cell, year, month, value, fire_days, origin
         (c1, 2001, 3, 2.5, 1.0, "converted_terra"), (c2, 2001, 3, 1.0, 1.0, "converted_terra"),
@@ -124,10 +137,26 @@ def harmonized(tmp_path):
         "value_fire_days": pa.array([r[4] for r in rows], pa.float32()),
         "origin": [r[5] for r in rows], "stratum_id": [None] * 6, "model": [None] * 6,
     }).replace_schema_metadata({b"data_version": b"mock-20261102", b"covered_start": b"2001-01",
-                                b"covered_end": b"2026-10"})
+                                b"covered_end": b"2026-10", **(extra_meta or {})})
     (tmp_path / "harmonized").mkdir()
     pq.write_table(table, tmp_path / "harmonized" / "harmonized_monthly.parquet")
     return TestClient(create_app(Settings(data_dir=tmp_path, today=TODAY)))
+
+
+@pytest.fixture
+def harmonized(tmp_path):
+    return _harmonized_client(tmp_path)
+
+
+def test_harmonized_months_nobody_observed_are_null(tmp_path):
+    """A month no platform observed is "not observed", never 0 (which would read as below normal)."""
+    import json
+    origins = {f"{y}-{m:02d}": "observed_snpp" for y in range(2012, 2027) for m in range(1, 13)}
+    origins["2015-03"] = None
+    c = _harmonized_client(tmp_path, {b"month_origins": json.dumps(origins).encode()})
+    d = _post(c, "calendar", aoi=NILE_BOX, start="2015-01", end="2015-12").json()
+    assert d["matrix"][0][:4] == [0, 0, None, 0] and d["origin"][0][2] is None
+    assert _post(c, "stats", aoi=NILE_BOX, month="2015-03").status_code == 422
 
 
 def test_harmonized_calendar(harmonized):
@@ -250,6 +279,18 @@ def test_hotspots_sensor_choice(client):
     assert {f["properties"]["sensor"] for f in d["features"]} == {"VIIRS"}
 
 
+def test_hotspots_one_platform_matches_the_calendar(client):
+    """Three VIIRS satellites see the same fires; S-NPP alone is what the calendar counts."""
+    rio = {"aoi": RIO, "start": "2026-07-01", "end": "2026-07-31", "limit": 50000}
+    every = _post(client, "hotspots", **rio).json()
+    snpp = _post(client, "hotspots", **rio, platforms=["SNPP"]).json()
+    cal = _post(client, "calendar", aoi=RIO, start="2026-07", end="2026-07", view="viirs").json()
+    assert every["total"] == sum(every["by_platform"].values()) and len(every["by_platform"]) >= 3
+    assert snpp["total"] == every["by_platform"]["SNPP"] == cal["matrix"][0][6]
+    assert {f["properties"]["platform"] for f in snpp["features"]} == {"SNPP"}
+    assert snpp["by_platform"] == every["by_platform"]
+
+
 @pytest.mark.parametrize("kw,status,code", [
     ({"start": "2025-01-01", "end": "2026-10-31"}, 422, "too_large"),
     ({"start": "2026-10-31", "end": "2026-10-01"}, 400, "bad_request"),
@@ -257,6 +298,7 @@ def test_hotspots_sensor_choice(client):
     ({"limit": 60000}, 400, "bad_request"),
     ({"sensors": []}, 400, "bad_request"),
     ({"sensors": ["GOES"]}, 400, "bad_request"),
+    ({"platforms": ["Landsat"]}, 400, "bad_request"),
 ])
 def test_hotspots_errors(client, kw, status, code):
     r = _hot(client, **kw)
@@ -282,6 +324,13 @@ def test_compare_definitions():
                                       (0.5, "normal"), (-0.99, "normal"), (-1.0, "below_normal")])
 def test_status_thresholds(z, status):
     assert analytics.status_for(z, 0, 0) == status
+
+
+def test_short_baseline_has_no_status():
+    """One past year can't say what normal is: 18 against a single 17 is not "unusual"."""
+    assert analytics.compare(18, [(2025, 17.0)])["status"] is None
+    assert analytics.compare(85, [(2024, 17.0), (2025, 17.0)])["status"] is None
+    assert analytics.compare(85, [(2023, 17.0), (2024, 18.0), (2025, 16.0)])["status"] == "unusual_high"
 
 
 def test_trend():

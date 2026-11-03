@@ -93,6 +93,17 @@ def test_antimeridian(aoi):
     assert r.area_km2 == pytest.approx(geodesic_area_km2(box(0, -17, 1, -16)), rel=1e-6)
 
 
+@pytest.mark.parametrize("start", [179, -179])
+def test_hole_across_antimeridian_lines_up_with_its_shell(start):
+    """The hole's first vertex shouldn't decide which side of 180° it lands on (it is 3° wide)."""
+    shell = [(175, -20), (-175, -20), (-175, -10), (175, -10), (175, -20)]
+    hole = [(start, -16), (-178 if start == 179 else 178, -16), (-178 if start == 179 else 178, -14), (start, -14), (start, -16)]
+    r = _resolve({"type": "polygon", "geometry": {"type": "Polygon", "coordinates": [shell, hole]}})
+    # Area doesn't depend on longitude, so compare with the same shapes away from 180°.
+    full = geodesic_area_km2(box(0, -20, 10, -10))
+    assert r.area_km2 == pytest.approx(full - geodesic_area_km2(box(3, -16, 6, -14)), rel=1e-6)
+
+
 def test_circle_across_antimeridian():
     r = _resolve({"type": "point", "lat": -16.5, "lon": 179.9, "radius_km": 100})
     assert r.geometry.geom_type == "MultiPolygon"
