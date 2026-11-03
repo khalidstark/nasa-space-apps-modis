@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from almatafi import cells
+from almatafi.platforms import PLATFORMS as _PLATFORM_INFO
 
 PLATFORMS = ["Terra", "Aqua", "SNPP", "NOAA20", "NOAA21"]
 FULL = 0.9                # share of a month's days a platform must observe to count as complete
@@ -27,6 +28,10 @@ GAP_MARGIN = 0.15
 MIN_PAIRS = 30            # grid.md §6: fewer overlap cell-months than this → fall back
 FIRST_MONTH = (2001, 1)   # harmonized product starts here (data-products.md §3)
 SNPP_FIRST = (2012, 2)
+# The first month S-NPP doesn't cover in full (FIRMS: delivery ended Nov 2, 2026). From then
+# on NOAA-20 (else NOAA-21) stands for the month whenever it has data.
+_snpp_end = _PLATFORM_INFO["SNPP"].end
+SNPP_END = (9999, 12) if _snpp_end is None else (_snpp_end.year, _snpp_end.month)
 AQUA_FIRST = (2002, 7)
 LEVELS = ["s_tile_month", "s_tile_all", "s_band_month", "s_global_month", "s_global_all"]
 
@@ -92,6 +97,13 @@ def _origin(r) -> str | None:
         for name, col in (("filled_noaa20", r.frac_NOAA20), ("filled_noaa21", r.frac_NOAA21)):
             if col >= FULL and col - r.frac_SNPP >= GAP_MARGIN:
                 return name
+        if ym >= SNPP_END:
+            # S-NPP has stopped: a NOAA satellite with data stands for the month even when the
+            # build's coverage makes it look partial (quiet days count as gaps on small areas, X21),
+            # instead of S-NPP's last 2 days or a converted Aqua month.
+            for name, col in (("filled_noaa20", r.frac_NOAA20), ("filled_noaa21", r.frac_NOAA21)):
+                if col > 0 and col >= r.frac_SNPP:
+                    return name
         if r.frac_SNPP > 0:
             return "observed_snpp"  # as observed; quiet days can't be told from short gaps
     if ym >= AQUA_FIRST and r.frac_Aqua > 0:
