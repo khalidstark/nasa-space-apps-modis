@@ -32,17 +32,52 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 F3
-- Phase 2 (Nov 3 → Nov 8): D1 D2 D3 B1 B2 · U1 U2 U3 U4
-- Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
+- Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
+- Phase 3 (Nov 9 → Nov 12): I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
+- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
+- PR #2 review fixes (cell_id rounding, input checks, grid contract 1.0.2) — Claude, branch `claude/project-checkout-ijjqao`
+
+### In review (PR open, merge in this order)
+1. F4 shared `cell_id` — PR #2 (+ review fixes; `main` merged in)
+2. D1 mock generator — PR #3
+3. D2 ingest → clean — PR #4
+4. D3 grid — PR #5
+5. B1 API skeleton + AOI parsing — PR #6
+6. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+7. H1 overpass alignment + strata — PR #8
+8. H2 conversion models + harmonized product — PR #9
+9. H3 validation + automatic model choice — PR #10
+10. B3a `/export` + `/validation` — PR #11
+11. B3b `/search` — PR #12
+12. B3c `/admin` — PR #13
+13. X1 CI (GitHub Actions + lockfiles) — PR #14
+14. X2 backend deploy setup (Docker + Render) — PR #15
+15. X3 demo-region cache — PR #16
+16. X4 mock fidelity (real FIRMS layout) — PR #17
+17. X5 FIRMS download tool — PR #18
+18. X6 `/nrt` live hotspots — PR #19
+19. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+20. F3 frontend skeleton (Next.js) — PR #21
+21. U1 + U3 + U4 explorer core — PR #22
+22. U2 map, drawing, place search — PR #23
+23. U5 exports, share link, offline fallback — PR #24
+24. U6 landing page + Method page — PR #25
+25. X8 submission drafts + docs/method.md — PR #26
+26. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+27. X10 on-demand hotspots outside stored areas — PR #28
+28. X11 frontend fixes from an independent review — PR #29
+29. X12 explorer redesign — PR #30
+30. X13 backend and pipeline bug fixes — PR #31
+31. X14 harmonization v2 from the literature — PR #32
+
+Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
-- [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
+- [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Claude (PR #1, merged Nov 3)
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -57,11 +92,21 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 _Newest first. One entry per work session._
 
+### Nov 3 — Claude
+- Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
+- Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
+- Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
 ### Nov 2 — Khalid
 - Did: F4. `pipeline/almatafi/cells.py` (cell id, centre, bounds, area, strata, plus a fast array version for pandas) and `frontend/lib/grid.ts` (same functions for the map). Both read the shared test vectors in `contracts/grid-test-vectors.json` and check every 5-decimal coordinate against exact integer maths. Python and TS agree on 2M random points.
 - Run: `cd pipeline && uv run pytest` · `node --test frontend/lib/grid.test.ts` (Node 22.18+).
 - Next: partner reviews the PR (especially where `grid.ts` sits in `frontend/`); then F3 skeleton, D1 mock generator.
 - Broken / blocked: `uv` isn't installed on Khalid's Mac yet (`brew install uv`); tests were run in a plain venv.
+
+### Nov 1 — Khalid
+- Did: F1 data contract: `contracts/README.md`, `firms-input.md`, `grid.md` (cell_id + test vectors + strata), `data-products.md`, `api.md` (10 endpoints, AOI forms, errors, shareable URL).
+- Next: partner reviews the PR; then F3 repo skeleton / F4 cell_id implementation.
+- Broken / blocked: FIRMS column names and enum spellings are from the docs and still need checking on the first real file.
 
 ### Oct 31 — Khalid (3)
 - Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).

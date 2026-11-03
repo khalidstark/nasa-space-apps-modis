@@ -94,6 +94,8 @@ The core of the challenge is **harmonization**: MODIS (2000 → now, 1 km pixels
 
 ## 4. Data contract (shared, lives in `contracts/`)
 
+> **Authoritative version: [`contracts/`](contracts/README.md)** (FIRMS input, grid and `cell_id`, data products, API). The summary below is for orientation; if it disagrees with `contracts/`, `contracts/` wins.
+
 > Column names below follow the FIRMS archive CSVs. **Verify against a real file** (one month of real data is enough) and fix this section if anything differs.
 
 ### 4.1 FIRMS MODIS (C6.1) — input
@@ -188,6 +190,8 @@ For an area A (cells whose centre lies inside the polygon) and a month (y, m):
 ---
 
 ## 7. API (`backend/`, contract in `contracts/api.md`)
+
+> **Authoritative version: [`contracts/api.md`](contracts/api.md)**, which also adds `GET /api/regions` and the shareable URL format.
 
 Polygons travel as GeoJSON in a POST body. All responses JSON unless a file.
 
