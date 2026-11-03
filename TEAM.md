@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X10 on-demand hotspots outside the stored areas (FIRMS area API; PLAN §12 MVP item), tested on fakes only — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -68,6 +68,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 25. U6 landing page + Method page — PR #25
 26. X8 submission drafts + docs/method.md — PR #26
 27. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+28. X10 on-demand hotspots outside stored areas — PR #28
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
