@@ -19,7 +19,7 @@ GitHub never connects to the VPS; the VPS pulls. Repo secrets: `CLOUDFLARE_API_T
 Separation from everything else on the machine:
 
 - One unprivileged user, `almatafi` (no password, no sudo, its own subuid range). It can't read other users' homes.
-- Rootless Podman: no daemon, no firewall changes, no published ports. The API is reachable only inside its pod, by `cloudflared`, which connects out to Cloudflare.
+- Rootless Podman: no daemon, no host firewall changes, no published ports. The API is reachable only on the private `almatafi` network, by `cloudflared`, which connects out to Cloudflare. (A network, not a pod: auto-update restarts a pod as one unit and wouldn't notice the API failing, so it could never roll back.)
 - Caps per service (`*.container`): API 1 GB RAM, 1 CPU, 256 tasks; tunnel 256 MB. Both have `OOMScoreAdjust=500`, so under memory pressure the kernel kills them before anything else.
 
 Files (all under `/home/almatafi`):
@@ -49,7 +49,7 @@ $A nano /home/almatafi/.config/almatafi/api.env               # settings, then r
 
 ### Install from scratch
 
-1. `apt-get install --no-install-recommends podman uidmap passt crun catatonit`
+1. `apt-get install --no-install-recommends podman uidmap passt crun catatonit aardvark-dns`
 2. Copy `deploy/vps/` to the VPS and run `sh install.sh` as root once to create the user (the tunnel start fails until step 3).
 3. Tunnel (once): as `almatafi`, run `cloudflared tunnel login` in the `cloudflared` image, then `tunnel create almatafi-api` and `tunnel route dns almatafi-api almatafi-api.monitorthesituations.com`. Put the new tunnel ID in `cloudflared.yml`. Then delete `cert.pem`: it can manage every tunnel and DNS record of the zone, and the running tunnel doesn't need it.
 4. GHCR login: `$A podman login ghcr.io --authfile /home/almatafi/.config/containers/auth.json -u <github user>` with a classic token that has only `read:packages`.
