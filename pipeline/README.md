@@ -8,6 +8,7 @@ uv run pytest
 uv run python -m almatafi.mock          # writes data/raw/mock/ (about 75 MB, 6 s)
 uv run python -m almatafi.ingest ../data/raw/mock/modis/*.csv ../data/raw/mock/viirs/*.csv
                                         # → data/clean/ (GeoParquet) + data/reports/ingest_*.json
+uv run python -m almatafi.grid          # → data/grid/ (monthly grid, coverage, static mask)
 ```
 
 ## Ingest → clean points
@@ -48,3 +49,15 @@ How it works: fires are simulated first per region (season, trend, yearly noise,
 Also built in: 2 static industrial sources in the Delta (`type = 2`), an S-NPP outage 2022-07-26 → 2022-08-10 (NOAA-20 must fill it), unpadded `acq_time`, real platform start dates.
 
 Options: `--seed`, `--end YYYY-MM-DD` (default 2026-10-31; future dates refused), `--regions nile-delta,rio-negro`, `--messy-year 0` to skip messy files.
+
+## Grid
+
+`python -m almatafi.grid` turns clean points into `contracts/data-products.md` §2, using DuckDB so it streams instead of loading everything:
+
+- `grid_monthly.parquet`: per cell × month × platform × day/night: `detections`, `fire_days` (distinct UTC days), `frp_sum`.
+  - **Kept:** MODIS confidence ≥ 30 (`--modis-min-confidence 50` to compare), VIIRS not `low`, and `type` 0 or empty.
+  - **Left out:** cells in the static mask.
+- `static_mask.parquet`: cells where `type = 2` appears in ≥ 6 distinct months.
+- `coverage.parquet`: days each platform observed per month. A day counts when the platform has any hotspot anywhere, before filtering. That's right on the global archive. On a small area, quiet days look unobserved, so build coverage from global data (or treat `observed_days ≥ 1` as "observed").
+
+The run report (`data/reports/grid_*.json`) says how many points each filter removed.
