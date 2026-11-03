@@ -14,6 +14,7 @@ from app.config import Settings
 from app.data import DataStore
 from app.meta import build_meta
 from app.regions import REGIONS
+from app.export import router as export_router
 from app.routes import router
 
 
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "meta": build_meta(request.app.state.data.data_version())}
 
     app.include_router(router)
+    app.include_router(export_router)
     return app
 
 

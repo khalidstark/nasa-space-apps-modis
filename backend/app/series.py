@@ -13,6 +13,7 @@ from datetime import date
 
 import duckdb
 import numpy as np
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -155,6 +156,26 @@ class Reader:
             ok = ym in observed and ym <= self.current and (view != "viirs" or ym >= VIIRS_FIRST)
             out.values[ym] = sums.get(ym, 0.0) if ok else None
         return out
+
+    def per_cell(self, view: str, metric: str, first: YM, last: YM) -> tuple[pd.DataFrame, list[YM]]:
+        """Values per AOI cell and month (rows only where non-zero), and the observed months.
+        A cell missing in an observed month is 0; unobserved months have no value at all."""
+        observed = [ym for ym, v in self.monthly(view, metric, first, last).values.items() if v is not None]
+        lo, hi = ym_index(first), ym_index(last)
+        if view == "harmonized":
+            col = "value" if metric == "detections" else "value_fire_days"
+            sql = f"""SELECT cell_id, year, month, {col} AS value FROM read_parquet('{self.data.harmonized.as_posix()}')
+                      JOIN aoi_cells USING (cell_id) WHERE year * 12 + month - 1 BETWEEN {lo} AND {hi}"""
+        else:
+            plats = ", ".join(f"'{p}'" for p in VIEW_PLATFORMS[view])
+            agg = "SUM(detections)" if metric == "detections" else "MAX(fire_days)"
+            sql = f"""SELECT cell_id, year, month, {agg} AS value FROM read_parquet('{self.data.grid.as_posix()}')
+                      JOIN aoi_cells USING (cell_id)
+                      WHERE platform IN ({plats}) AND year * 12 + month - 1 BETWEEN {lo} AND {hi} GROUP BY ALL"""
+        df = self.con.sql(sql).df()
+        keep = set(observed)
+        df = df[np.array([(y, m) in keep for y, m in zip(df["year"], df["month"])], dtype=bool)]
+        return df.reset_index(drop=True), observed
 
     def days_observed(self, view: str, ym: YM) -> int:
         """How far into the month the data reaches: the last UTC day with any hotspot from
