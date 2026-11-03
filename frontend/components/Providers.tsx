@@ -1,8 +1,8 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
 import { shouldRetry } from "@/lib/retry";
+import { useState } from "react";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   // One client per browser tab. Answers for an area and month don't change within a session.

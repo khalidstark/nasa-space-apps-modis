@@ -16,4 +16,4 @@ Challenge: Harmonization of MODIS and VIIRS Hot Spots. Merge two decades of MODI
 | `backend/` | FastAPI app (`contracts/api.md`) | `cd backend && uv run pytest` |
 | `frontend/` | Next.js web app (landing, explorer, method) | `cd frontend && npm test && npm run build` |
 
-GitHub Actions (`.github/workflows/tests.yml`) runs all three (plus frontend lint, typecheck and build) on every pull request and every push to `main` (or by hand from the Actions tab), with the locked dependencies (`uv.lock`) on Python 3.12. A PR is ready to merge when its checks are green.
+GitHub Actions (`.github/workflows/tests.yml`) runs all three (plus frontend lint, typecheck and build) on every push and pull request, with the locked dependencies (`uv.lock`) on Python 3.12. A PR is ready to merge when its checks are green.
