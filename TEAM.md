@@ -39,10 +39,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #2 review fixes (cell_id rounding, input checks, grid contract 1.0.2) — Claude, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
-1. F4 shared `cell_id` — PR #2 (+ review fixes; `main` merged in)
+1. F4 shared `cell_id` — PR #2 (+ review fixes and grid contract 1.0.2, `main` merged in). Contract change and new `frontend/lib/` files: need the partner's OK
 2. D1 mock generator — PR #3
 3. D2 ingest → clean — PR #4
 4. D3 grid — PR #5
@@ -91,6 +91,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude (2)
+- Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.
+- Next: partner OKs grid 1.0.2 and the `frontend/lib/grid.ts` location; review PR #3 (D1 mock generator).
+- Broken / blocked: nothing. Note: the ID X15 is used twice: for the contract 1.0.1 fixes (Board, Done) and by the branch `khalid/x15-cinematic-ui`. Rename one.
 
 ### Nov 3 — Claude
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
