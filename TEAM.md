@@ -89,6 +89,7 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 - **Oct 31:** No prediction chart, no gamification. Anomaly detection instead.
 - **Oct 31:** Global coverage: harmonized 0.1° monthly grid for anywhere; full hotspot points for demo regions, on-demand elsewhere.
 - **Oct 31:** Function first. UI polish (Higgsfield 3D scroll, tracking shots) waits until the core works on real data. globe.gl is allowed now.
+- **Nov 3:** Hosting (I1, agreed by Khalid and Hamza): the frontend is a static export on Cloudflare Workers (almatafi.monitorthesituations.com); the backend runs on Hamza's VPS in rootless Podman behind a Cloudflare Tunnel (almatafi-api.monitorthesituations.com), so there's no cold start. Not Render (it sleeps) or Vercel. Every merge to `main` that passes the tests deploys itself. Details: `deploy/README.md`.
 
 ## Log
 
