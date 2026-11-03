@@ -39,33 +39,33 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before Nov 13** (from the PR #9 review): X22 the Terra-only months (2001-01 → 2002-06) are unreliable where Terra sees little. Nile Delta, against the mock's true fires and relative to the S-NPP years: 0.52 with PR #9's M1 and 0.71 with the top of the stack's M3 (Aqua years: 0.93–0.94), so the series steps up in July 2002; single months swing from 0.2× to 3×. Terra sees 0–4 hotspots a month there (Delta fires burn in the afternoon; Aqua sees 3.8× more than Terra in that tile, 1.5× worldwide), so no model can fix single months: with M0, which PR #10 picks on the full mock, the Terra-era total is right (0.95) but 9 of the 18 months are 0. The automatic model choice (PR #10) only scores Aqua → S-NPP, so it can't see any of this. Khalid: add a July 2002 break check next to the 2012 one in validation (X14 code), and score Terra → Aqua (or the Terra-era level) when choosing the model · Hamza: mark `converted_terra` months as less certain in the calendar (the API already returns `origin`) · both: a Method page limitation, and maybe a 1.1 proposal to start the default baseline in 2002-07. Details: `docs/reviews/pr-09-h2-models.md`, `pr-10-h3-validation.md`
 - **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Harmonize time: leave-one-year-out (3 models × 2 metrics, even with `--model` forced) is ~40 s of a 65 s full-mock run (78k cell-months); time it on the Nov 13 build. Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`, `pr-10-h3-validation.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Exports are built in memory: the biggest allowed hotspot GeoJSON (200k points) takes ~400 MB, after a query that loads up to 1M points before checking the cap; stream it or lower the cap. The `/nrt` cache keeps up to 32 answers as DataFrames (each FIRMS call may bring 50 MB of CSV, ~100 MB in pandas), and X10's longer ranges share it: cap it by rows or bytes. Details: `docs/reviews/pr-06-b1-api.md`, `pr-11-b3a-export.md`, `pr-19-x6-nrt.md`
-- X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#19 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the README's CI sentence: tests run on PRs and pushes to `main`, not every push (PR #14 review); the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #20: `CHANGES-1.1.md` should say GeoTIFF ≤ 10M pixels (lowered in the PR #11 review) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: offline mode only has harmonized `/stats` (default baseline) and the default month's hotspots, so other views and months should say what's missing, not show blanks (PR #16 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
+- X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (in `CHANGES-1.1.md`; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
+- **Open from the PR #1–#20 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the README's CI sentence: tests run on PRs and pushes to `main`, not every push (PR #14 review); the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: offline mode only has harmonized `/stats` (default baseline) and the default month's hotspots, so other views and months should say what's missing, not show blanks (PR #16 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. X6 `/nrt` live hotspots — PR #19
-2. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-3. F3 frontend skeleton (Next.js) — PR #21
-4. U1 + U3 + U4 explorer core — PR #22
-5. U2 map, drawing, place search — PR #23
-6. U5 exports, share link, offline fallback — PR #24
-7. U6 landing page + Method page — PR #25
-8. X8 submission drafts + docs/method.md — PR #26
-9. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-10. X10 on-demand hotspots outside stored areas — PR #28
-11. X11 frontend fixes from an independent review — PR #29
-12. X12 explorer redesign — PR #30
-13. X13 backend and pipeline bug fixes — PR #31
-14. X14 harmonization v2 from the literature — PR #32
-15. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+2. F3 frontend skeleton (Next.js) — PR #21
+3. U1 + U3 + U4 explorer core — PR #22
+4. U2 map, drawing, place search — PR #23
+5. U5 exports, share link, offline fallback — PR #24
+6. U6 landing page + Method page — PR #25
+7. X8 submission drafts + docs/method.md — PR #26
+8. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+9. X10 on-demand hotspots outside stored areas — PR #28
+10. X11 frontend fixes from an independent review — PR #29
+11. X12 explorer redesign — PR #30
+12. X13 backend and pipeline bug fixes — PR #31
+13. X14 harmonization v2 from the literature — PR #32
+14. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X6 `/nrt` live hotspots — Khalid, Hamza (PR #19, merged Nov 3)
 - [x] X5 FIRMS download tool — Khalid, Hamza (PR #18, merged Nov 3)
 - [x] X4 mock fidelity (real FIRMS layout) — Khalid, Hamza (PR #17, merged Nov 3)
 - [x] X3 demo-region cache — Khalid, Hamza (PR #16, merged Nov 3)
@@ -98,6 +98,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (21)
+- Did: reviewed PR #20 (`docs/reviews/pr-20-x7-openapi.md`). Fixed `CHANGES-1.1.md`: MODIS version 6.2, and GeoTIFF ≤ 10M pixels. Added the seven 1.1 items from the PR #1–#19 reviews (instrument in `bad_value`, bad `acq_time`, the grid's MODIS threshold, calendar rounding, 413/500, small-area coverage, `/search` names and bbox). The OpenAPI snapshot still matches the backend with today's fixes. Merged `main` into PR #20.
+- Next: Khalid and Hamza go through `CHANGES-1.1.md` together; review PR #21 (F3 frontend skeleton).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (20)
 - Did: reviewed PR #19 (`docs/reviews/pr-19-x6-nrt.md`). No code fixes. A bad MAP_KEY (FIRMS: HTTP 400 "Invalid MAP_KEY.") becomes a 502 without leaking the key. Added to X19: the `/nrt` cache counts entries, not memory (up to 32 answers of maybe ~100 MB each on a 1 GB API). FIRMS stopped S-NPP on Nov 2; X13 stops asking for it. Merged `main` into PR #19.
@@ -203,6 +208,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 3 — Khalid (19)
+- Did: X7. `contracts/openapi.json` is generated from the backend (`python -m app.openapi`), and a test fails when it's stale. `contracts/CHANGES-1.1.md` lists every point where the code goes beyond or differs from the 1.0 contracts (21 items, with checkboxes) for us to agree on together. 182 backend tests pass.
+- Next: frontend (Khalid's go-ahead): F3 Next.js skeleton, then U1–U6.
+- Broken / blocked: CHANGES-1.1 needs both of us before it goes into the contract files.
 
 ### Nov 3 — Khalid (18)
 - Did: X6 (R4 early). `POST /api/nrt` returns the last 1–10 days of hotspots for any AOI ≤ 500k km², live from the FIRMS area API (5-day requests, all NRT sources), as the same GeoJSON as `/hotspots`. Rows go through the pipeline's `clean()` and the grid filter, so live points match archive points. 15-minute cache, our own transaction budget (1,000 per 10 min), clear 502/503 errors, and the MAP_KEY never reaches a response or a log. Also made `/hotspots` features always print UTC times (a local-timezone DuckDB connection would have shifted them by 2 hours in Cairo). Tested against a fake FIRMS only. 180 backend tests pass.
