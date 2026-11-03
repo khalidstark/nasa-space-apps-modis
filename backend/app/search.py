@@ -12,12 +12,11 @@ from collections import OrderedDict
 from typing import Callable
 
 import httpx
-import shapely
 import shapely.errors
 from fastapi import APIRouter, Query, Request
-from shapely.geometry import mapping, shape
 
 from app.errors import ApiError
+from app.geometry import simplify_polygon
 from app.meta import build_meta
 
 router = APIRouter(prefix="/api")
@@ -26,8 +25,6 @@ CACHE_TTL_S = 24 * 3600
 CACHE_MAX = 2000
 MIN_INTERVAL_S = 1.0
 MAX_QUEUE_S = 5.0        # refuse instead of queueing when the next free slot is further away than this
-MAX_VERTICES = 2000
-MAX_SIMPLIFY_ROUNDS = 20
 
 
 class Nominatim:
@@ -77,40 +74,6 @@ class Nominatim:
         return results
 
 
-def _vertices(geom) -> int:
-    return int(shapely.get_num_coordinates(geom))
-
-
-def _simplified(geometry: dict | None) -> dict | None:
-    """Polygons only (the UI offers a radius for points), at most 2 000 vertices."""
-    if not geometry or geometry.get("type") not in ("Polygon", "MultiPolygon"):
-        return None
-    geom = shape(geometry)
-    if not geom.is_valid:
-        geom = shapely.make_valid(geom)
-    tolerance = 0.0005
-    for _ in range(MAX_SIMPLIFY_ROUNDS):
-        if _vertices(geom) <= MAX_VERTICES:
-            break
-        geom = geom.simplify(tolerance, preserve_topology=True)
-        tolerance *= 2
-    if _vertices(geom) > MAX_VERTICES:
-        # Many small parts can't simplify below the cap (each keeps ≥ 4 points): keep the largest
-        # parts without holes, and fall back to the bounding box if even that is too much.
-        parts = sorted((shapely.Polygon(p.exterior) for p in getattr(geom, "geoms", [geom])
-                        if p.geom_type == "Polygon"), key=lambda p: p.area, reverse=True)
-        kept, n = [], 0
-        for p in parts:
-            if n + _vertices(p) > MAX_VERTICES:
-                break
-            kept.append(p)
-            n += _vertices(p)
-        geom = shapely.MultiPolygon(kept) if len(kept) > 1 else (kept[0] if kept else shapely.box(*geom.bounds))
-    if geom.geom_type not in ("Polygon", "MultiPolygon"):
-        return None
-    return mapping(geom)
-
-
 def _place(item: dict) -> dict:
     south, north, west, east = (float(v) for v in item["boundingbox"])  # Nominatim order
     display = item["display_name"]
@@ -120,7 +83,7 @@ def _place(item: dict) -> dict:
         "kind": item.get("addresstype") or item.get("type"),
         "centroid": [float(item["lon"]), float(item["lat"])],
         "bbox": [west, south, east, north],
-        "geometry": _simplified(item.get("geojson")),
+        "geometry": simplify_polygon(item.get("geojson")),
     }
 
 

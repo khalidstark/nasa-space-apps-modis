@@ -20,5 +20,7 @@ class Settings:
     # Nominatim's policy asks for a way to reach the app's operator in the User-Agent.
     contact: str = field(default_factory=lambda: os.environ.get(
         "ALMATAFI_CONTACT", "https://github.com/khalidstark/nasa-space-apps-modis"))
+    geoboundaries_url: str = field(default_factory=lambda: os.environ.get(
+        "ALMATAFI_GEOBOUNDARIES_URL", "https://www.geoboundaries.org/api/current/gbOpen"))
     # Fixed "today" for tests and demos; None means the real UTC date.
     today: date | None = None
