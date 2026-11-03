@@ -31,6 +31,8 @@ MAX_HOTSPOT_DAYS = 366
 MAX_HOTSPOT_WINDOW = 200_000
 # Points read before the exact shape test. Far above any real 366-day, 500k km² query.
 MAX_HOTSPOT_ROWS = 1_000_000
+# Longest span fetched from FIRMS for areas without stored points: 7 requests of 5 days per source.
+ON_DEMAND_MAX_DAYS = 31
 
 
 class CalendarRequest(BaseModel):
@@ -192,10 +194,10 @@ def _num(v, digits=2):
 
 @router.post("/hotspots")
 def hotspots(body: HotspotsRequest, request: Request):
-    df, aoi = hotspot_frame(request, body.aoi, body.start, body.end, body.sensors, body.include_filtered)
+    df, aoi, on_demand = hotspot_frame(request, body.aoi, body.start, body.end, body.sensors, body.include_filtered)
     total = len(df)
     return {"type": "FeatureCollection", "features": [feature(r) for r in df.head(body.limit).itertuples(index=False)],
-            "total": total, "truncated": total > body.limit,
+            "total": total, "truncated": total > body.limit, "on_demand": on_demand,
             "meta": build_meta(request.app.state.data.data_version(), aoi)}
 
 
@@ -208,30 +210,57 @@ def hotspot_frame(request: Request, aoi_body, start: date, end: date, sensors, i
         raise ApiError(422, "too_large", f"Date span is {span} days; the limit for hotspots is {MAX_HOTSPOT_DAYS}.",
                        {"days": span, "limit_days": MAX_HOTSPOT_DAYS})
     aoi = _resolve(request, aoi_body, LIMIT_POINTS_KM2, "hotspots")
+    today = _today(request)
     # Filter by the cells the shape touches, not its bbox: a thin or 180°-crossing shape
     # has a small area but a huge bbox.
-    reader = Reader(request.app.state.data, cells_touching(aoi.geometry, MAX_HOTSPOT_WINDOW), _today(request))
-    reader.points_view()
+    reader = Reader(request.app.state.data, cells_touching(aoi.geometry, MAX_HOTSPOT_WINDOW), today)
+    try:
+        reader.points_view()
+    except ApiError as e:
+        if e.code != "data_unavailable":
+            raise
+        missing = e  # no stored points at all: on demand below, or this 503
+    else:
+        missing = None
 
-    w, s, e, n = aoi.geometry.bounds
-    sensors = ", ".join(f"'{x}'" for x in sorted(set(sensors)))
-    years = ", ".join(str(y) for y in range(start.year, end.year + 1))
-    where = [f"sensor IN ({sensors})", f"year IN ({years})",
-             f"acq_datetime_utc >= TIMESTAMPTZ '{start.isoformat()} 00:00:00+00'",
-             f"acq_datetime_utc < TIMESTAMPTZ '{(end + timedelta(days=1)).isoformat()} 00:00:00+00'",
-             f"lat BETWEEN {s} AND {n}", f"lon BETWEEN {w} AND {e}"]
-    if not include_filtered:
-        where.append(keep_filter(30))
-    df = reader.con.sql(f"""SELECT {", ".join(POINT_COLUMNS)} FROM pts JOIN aoi_cells USING (cell_id)
-                            WHERE {" AND ".join(where)}
-                            ORDER BY acq_datetime_utc DESC, point_id LIMIT {MAX_HOTSPOT_ROWS + 1}""").df()
-    if len(df) > MAX_HOTSPOT_ROWS:
-        raise ApiError(422, "too_large", "Too many hotspots in this area and period; narrow the dates or the area.",
-                       {"limit_points": MAX_HOTSPOT_ROWS})
-    # The bbox query is a prefilter; keep only points inside the actual shape.
-    df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
+    df = pd.DataFrame(columns=POINT_COLUMNS)
+    if missing is None:
+        w, s, e, n = aoi.geometry.bounds
+        sensors_sql = ", ".join(f"'{x}'" for x in sorted(set(sensors)))
+        years = ", ".join(str(y) for y in range(start.year, end.year + 1))
+        where = [f"sensor IN ({sensors_sql})", f"year IN ({years})",
+                 f"acq_datetime_utc >= TIMESTAMPTZ '{start.isoformat()} 00:00:00+00'",
+                 f"acq_datetime_utc < TIMESTAMPTZ '{(end + timedelta(days=1)).isoformat()} 00:00:00+00'",
+                 f"lat BETWEEN {s} AND {n}", f"lon BETWEEN {w} AND {e}"]
+        if not include_filtered:
+            where.append(keep_filter(30))
+        df = reader.con.sql(f"""SELECT {", ".join(POINT_COLUMNS)} FROM pts JOIN aoi_cells USING (cell_id)
+                                WHERE {" AND ".join(where)}
+                                ORDER BY acq_datetime_utc DESC, point_id LIMIT {MAX_HOTSPOT_ROWS + 1}""").df()
+        if len(df) > MAX_HOTSPOT_ROWS:
+            raise ApiError(422, "too_large", "Too many hotspots in this area and period; narrow the dates or the area.",
+                           {"limit_points": MAX_HOTSPOT_ROWS})
+        # The bbox query is a prefilter; keep only points inside the actual shape.
+        df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
 
-    return df.reset_index(drop=True), aoi
+    # Points are stored for the demo regions only (PLAN.md §3); anywhere else they come from
+    # the FIRMS area API, for spans short enough to stay cheap.
+    firms = request.app.state.firms
+    on_demand = df.empty and firms.enabled and span <= ON_DEMAND_MAX_DAYS
+    if on_demand:
+        from app.nrt import keep  # app.nrt imports this module
+        live = firms.fetch_range(aoi.geometry, sensors, start, end, today)
+        if len(live):
+            day = live["acq_datetime_utc"].dt.date
+            live = live[(day >= start) & (day <= end)]
+            if not include_filtered and len(live):
+                live = keep(live, request.app.state.data.root / "grid" / "static_mask.parquet")
+        df = (live[POINT_COLUMNS].sort_values(["acq_datetime_utc", "point_id"], ascending=[False, True])
+              if len(live) else pd.DataFrame(columns=POINT_COLUMNS))
+    elif missing is not None:
+        raise missing
+
+    return df.reset_index(drop=True), aoi, bool(on_demand)
 
 
 def _utc(ts) -> pd.Timestamp:
