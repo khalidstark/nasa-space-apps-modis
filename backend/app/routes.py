@@ -234,13 +234,18 @@ def hotspot_frame(request: Request, aoi_body, start: date, end: date, sensors, i
     return df.reset_index(drop=True), aoi
 
 
+def _utc(ts) -> pd.Timestamp:
+    ts = pd.Timestamp(ts)
+    return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+
+
 def feature(r) -> dict:
     return {
         "type": "Feature",
         "geometry": {"type": "Point", "coordinates": [r.lon, r.lat]},
         "properties": {
             "point_id": r.point_id, "sensor": r.sensor, "platform": r.platform,
-            "acq_datetime_utc": r.acq_datetime_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "acq_datetime_utc": _utc(r.acq_datetime_utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "daynight": r.daynight, "frp": _num(r.frp), "confidence_class": r.confidence_class,
             "confidence_pct": None if _num(r.confidence_pct) is None else int(r.confidence_pct),
             "fire_type": None if _num(r.fire_type) is None else int(r.fire_type),
