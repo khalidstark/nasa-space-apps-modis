@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from app.config import Settings
 from app.data import DataStore
 from app.meta import build_meta
 from app.regions import REGIONS
+from app.routes import router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -23,6 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.admin = AdminStore(settings.data_dir / "admin")
     app.state.regions = REGIONS
     app.state.started = time.monotonic()
+    app.state.today = lambda: settings.today or datetime.now(timezone.utc).date()
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_methods=["GET", "POST"], allow_headers=["*"])
     errors.install(app)
@@ -46,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"regions": list(request.app.state.regions.values()),
                 "meta": build_meta(request.app.state.data.data_version())}
 
+    app.include_router(router)
     return app
 
 
