@@ -255,19 +255,30 @@ ELSEWHERE = {"type": "bbox", "bbox": [20.0, 10.0, 21.0, 11.0]}
 def test_hotspots_elsewhere_come_from_firms(tmp_path):
     fake = FakeArchive()
     c = _archive_client(tmp_path, fake)
-    r = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-05-25", "end": "2026-06-08", "sensors": ["MODIS"]})
+    r = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-06-25", "end": "2026-07-08", "sensors": ["MODIS"]})
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["on_demand"] is True and d["total"] > 0
-    # Standard product up to S-NPP's last standard day (the older of the two), NRT after it.
+    # MODIS standard data up to MODIS_SP's own last day (06-30, not S-NPP's 05-31), NRT after it.
     sources = [x[0] for x in fake.calls if x[0] != "availability"]
     assert set(sources) == {"MODIS_SP", "MODIS_NRT"}
     labels = {f["properties"]["acq_datetime_utc"][:10]: f["properties"]["source"] for f in d["features"]}
-    assert labels["2026-05-25"] == "archive" and labels["2026-06-05"] == "nrt"
-    assert all("2026-05-25" <= day <= "2026-06-08" for day in labels)
+    assert labels["2026-06-25"] == "archive" and labels["2026-07-05"] == "nrt"
+    assert all("2026-06-25" <= day <= "2026-07-08" for day in labels)
     # data_availability is asked once and cached.
     c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-04-01", "end": "2026-04-10", "sensors": ["MODIS"]})
     assert sum(1 for x in fake.calls if x[0] == "availability") == 1
+
+
+def test_plan_uses_each_sources_own_standard_end():
+    ends = {"MODIS_SP": date(2025, 1, 31), "VIIRS_SNPP_SP": date(2025, 2, 28), "VIIRS_NOAA20_SP": date(2025, 2, 28),
+            "VIIRS_NOAA21_SP": date(2025, 2, 28)}
+    calls = plan(["VIIRS"], date(2025, 2, 10), date(2025, 2, 14), ends)
+    assert {c[0] for c in calls} == {"VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP"}   # no NRT: still standard
+    # S-NPP stopped on 2026-11-02: nothing is asked for after that.
+    late = plan(["VIIRS"], date(2026, 11, 1), date(2026, 11, 5), ends)
+    snpp = [c for c in late if c[0].startswith("VIIRS_SNPP")]
+    assert sum(n for _, _, n in snpp) == 2 and {c[0] for c in late} >= {"VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"}
 
 
 def test_availability_failure_falls_back_to_the_usual_lag(tmp_path):

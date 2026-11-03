@@ -6,11 +6,12 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Aoi } from "@/lib/api";
 import { api, type ApiError, type Region } from "@/lib/api";
 import { monthLabel } from "@/lib/format";
 import { bboxShape, circleShape, type Shape } from "@/lib/geo";
+import { referencePlatform } from "@/lib/platforms";
 import { decode, encode } from "@/lib/share";
 import { useCalendar, useHotspots, useRegions, useStats } from "@/lib/queries";
 import { DEFAULT, useSelection } from "@/lib/store";
@@ -62,7 +63,18 @@ export default function Explorer() {
   const harm = useCalendar(s.aoi, s.start, s.end, "harmonized", s.metric);
   const modis = useCalendar(s.aoi, s.start, s.end, "modis", s.metric);
   const viirs = useCalendar(s.aoi, s.start, s.end, "viirs", s.metric);
+
   const hotspots = useHotspots(s.aoi, s.month, s.view);
+
+  // Several satellites see the same fires. By default the map shows the one the calendar
+  // counts that month, so the dots and the number agree; "all" shows every satellite.
+  const [platform, setPlatform] = useState<string>("ref");
+  const ref = s.month ? referencePlatform(s.view, s.month) : null;
+  const shown = useMemo(() => {
+    const d = hotspots.data;
+    const want = platform === "ref" ? ref : platform === "all" ? null : platform;
+    return d && want ? { ...d, features: d.features.filter((f) => f.properties.platform === want) } : d;
+  }, [hotspots.data, platform, ref]);
 
   // A month outside the calendar (new area, raw VIIRS before 2012) falls back to the newest one.
   const data = cal.data;
@@ -195,9 +207,10 @@ export default function Explorer() {
         </section>
 
         <section className="mapcol" aria-label="Map and hotspots">
-          <MapView hotspots={hotspots.data} loading={hotspots.isFetching} />
-          <HotspotPanel data={hotspots.data} loading={hotspots.isFetching} error={hotspots.error as ApiError | null}
-                        selected={s.hotspot} onSelect={s.selectHotspot} />
+          <MapView hotspots={shown} loading={hotspots.isFetching} />
+          <HotspotPanel data={hotspots.data} shown={shown} loading={hotspots.isFetching} error={hotspots.error as ApiError | null}
+                        selected={s.hotspot} onSelect={s.selectHotspot}
+                        platform={platform} refPlatform={ref} onPlatform={setPlatform} />
         </section>
       </div>
 

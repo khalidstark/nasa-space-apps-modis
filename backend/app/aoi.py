@@ -122,7 +122,11 @@ class AdminStore:
 
 
 def _unwrap_ring(coords) -> list[tuple[float, float]]:
-    """Make longitudes continuous along the ring, so a shape drawn across 180° stays one piece."""
+    """Make longitudes continuous along the ring, so a shape drawn across 180° stays one piece.
+
+    An edge longer than 180° of longitude is read as crossing 180° (the shorter way round).
+    A shape wider than 180° must have vertices less than 180° apart (the explorer adds them).
+    """
     out, shift, prev = [], 0.0, None
     for x, y, *_ in coords:
         x, y = float(x), float(y)
@@ -134,6 +138,14 @@ def _unwrap_ring(coords) -> list[tuple[float, float]]:
         prev = x + shift
         out.append((prev, y))
     return out
+
+
+def _align(hole: list[tuple[float, float]], shell: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Shift a hole by whole turns so it sits on its shell: each ring is unwrapped on its own,
+    so a hole starting at -179 inside a shell starting at 175 would land 360° away."""
+    mid = lambda r: (min(x for x, _ in r) + max(x for x, _ in r)) / 2  # noqa: E731
+    dx = 360 * round((mid(shell) - mid(hole)) / 360)
+    return [(x + dx, y) for x, y in hole] if dx else hole
 
 
 def _wrap(geom) -> Polygon | MultiPolygon:
@@ -165,7 +177,7 @@ def _from_geojson(geometry: dict):
             rings = [_unwrap_ring(r) for r in poly]
             if any(len(r) < 3 for r in rings):
                 raise _invalid("every ring needs at least 3 points")
-            fixed.append(Polygon(rings[0], rings[1:]))
+            fixed.append(Polygon(rings[0], [_align(h, rings[0]) for h in rings[1:]]))
         geom = fixed[0] if len(fixed) == 1 else MultiPolygon(fixed)
     except ApiError:
         raise

@@ -17,6 +17,7 @@ class Platform:
     start: date          # first usable FIRMS records
     day_pass: float      # local solar time of the daytime overpass, hours
     night_pass: float    # local solar time of the night overpass, hours
+    end: date | None = None  # last day with data, if the platform has stopped
 
 
 PLATFORMS = {
@@ -24,7 +25,8 @@ PLATFORMS = {
     for p in [
         Platform("Terra", "MODIS", "Terra", date(2000, 11, 1), 10.5, 22.5),
         Platform("Aqua", "MODIS", "Aqua", date(2002, 7, 4), 13.5, 1.5),
-        Platform("SNPP", "VIIRS", "N", date(2012, 1, 20), 13.5, 1.5),
+        # FIRMS FAQ: "Delivery of new Suomi NPP data ceases on Nov. 2, 2026" (13:00 UTC).
+        Platform("SNPP", "VIIRS", "N", date(2012, 1, 20), 13.5, 1.5, end=date(2026, 11, 2)),
         # NOAA-20 trails S-NPP by about 50 minutes; NOAA-21 sits between them.
         # Start dates are the FIRMS archive download page's "Temporal Coverage".
         Platform("NOAA20", "VIIRS", "N20", date(2018, 4, 1), 13.5 + 50 / 60, 1.5 + 50 / 60),

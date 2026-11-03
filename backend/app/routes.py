@@ -51,11 +51,16 @@ class StatsRequest(BaseModel):
     metric: Metric = "detections"
 
 
+PlatformName = Literal["Terra", "Aqua", "SNPP", "NOAA20", "NOAA21"]
+
+
 class HotspotsRequest(BaseModel):
     aoi: Aoi
     start: date
     end: date
     sensors: list[Literal["MODIS", "VIIRS"]] = Field(default=["MODIS", "VIIRS"], min_length=1)
+    # Several satellites see the same fires; pick one to match a calendar count (null = all).
+    platforms: list[PlatformName] | None = Field(default=None, min_length=1)
     include_filtered: bool = False
     limit: int = Field(default=5000, ge=1, le=50000)
 
@@ -195,9 +200,13 @@ def _num(v, digits=2):
 @router.post("/hotspots")
 def hotspots(body: HotspotsRequest, request: Request):
     df, aoi, on_demand = hotspot_frame(request, body.aoi, body.start, body.end, body.sensors, body.include_filtered)
+    # Counts per satellite before the platform filter, so a client can show what it left out.
+    by_platform = {str(k): int(v) for k, v in df["platform"].value_counts().sort_index().items()}
+    if body.platforms:
+        df = df[df["platform"].isin(body.platforms)]
     total = len(df)
     return {"type": "FeatureCollection", "features": [feature(r) for r in df.head(body.limit).itertuples(index=False)],
-            "total": total, "truncated": total > body.limit, "on_demand": on_demand,
+            "total": total, "truncated": total > body.limit, "on_demand": on_demand, "by_platform": by_platform,
             "meta": build_meta(request.app.state.data.data_version(), aoi)}
 
 

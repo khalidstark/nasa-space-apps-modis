@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bboxShape, circleShape, shapeBounds, validShape } from "./geo.ts";
+import { bboxShape, circleShape, densify, shapeBounds, validShape } from "./geo.ts";
 
 test("bbox shapes, including across 180°", () => {
   assert.deepEqual(bboxShape([29.9, 30, 32.3, 31.6]), {
@@ -32,4 +32,13 @@ test("only real polygons pass validShape", () => {
     { type: "MultiPolygon", coordinates: [[1]] }]) {
     assert.equal(validShape(bad), null, JSON.stringify(bad));
   }
+});
+
+test("densify keeps every edge under 180° of longitude", () => {
+  const ring: [number, number][] = [[-100, 60], [100, 60], [100, 62], [-100, 62], [-100, 60]];
+  const d = densify(ring);
+  for (let i = 1; i < d.length; i++) assert.ok(Math.abs(d[i][0] - d[i - 1][0]) <= 90);
+  assert.deepEqual(d[0], [-100, 60]);
+  assert.deepEqual(d.at(-1), [-100, 60]);
+  assert.equal(d.length, ring.length + 4); // 200° edges get 2 extra points each
 });

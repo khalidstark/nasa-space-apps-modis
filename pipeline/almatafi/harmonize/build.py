@@ -148,7 +148,11 @@ def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "auto",
     covered = aligned.status[aligned.status["origin"].notna()]
     first, last = covered.iloc[0], covered.iloc[-1]
     meta = {"data_version": data_version, "model": model,
-            "covered_start": f"{first.year}-{first.month:02d}", "covered_end": f"{last.year}-{last.month:02d}"}
+            "covered_start": f"{first.year}-{first.month:02d}", "covered_end": f"{last.year}-{last.month:02d}",
+            # Per month, which platform stood for it; null = nobody observed it (not "no fire").
+            "month_origins": json.dumps({f"{r.year}-{r.month:02d}": r.origin if isinstance(r.origin, str) else None
+                                         for r in aligned.status.itertuples()
+                                         if first.ym <= r.ym <= last.ym})}
     _write(product, HARMONIZED_SCHEMA, out_dir / "harmonized_monthly.parquet", meta)
     _write(pd.DataFrame(model_rows, columns=MODELS_SCHEMA.names), MODELS_SCHEMA, out_dir / "models.parquet", meta)
 
