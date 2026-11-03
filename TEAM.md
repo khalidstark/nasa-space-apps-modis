@@ -33,13 +33,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
-- Phase 2 (Nov 3 → Nov 8): U2
 - Phase 3 (Nov 9 → Nov 12): U5 U6 · I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- U1 + U3 + U4 explorer core (layout, shared state, burning calendar, stats, hotspot details) — Khalid, with Khalid's go-ahead (partner: take over any U task you want)
+- U2 map (MapLibre + NASA GIBS, hotspot dots, Terra Draw, place search) — Khalid, with Khalid's go-ahead
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -63,6 +62,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 19. X6 `/nrt` live hotspots — PR #19
 20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
 21. F3 frontend skeleton (Next.js) — PR #21
+22. U1 + U3 + U4 explorer core — PR #22
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
