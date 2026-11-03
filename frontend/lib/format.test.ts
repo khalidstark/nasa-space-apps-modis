@@ -25,8 +25,8 @@ test("ramp: null is not observed, 0 is observed-but-nothing, max is the brightes
   assert.equal(rampIndex(10, 100), 2); // sqrt scale lifts quiet months
   const idx = [1, 5, 20, 50, 100].map((v) => rampIndex(v, 100));
   assert.deepEqual([...idx].sort((a, b) => a - b), idx);
-  assert.equal(inkOn(100, 100), "#1A0F05");
-  assert.equal(inkOn(1, 100), "#EEF2F8");
+  assert.equal(inkOn(100, 100), "#1C0F04");
+  assert.equal(inkOn(1, 100), "#F2EBE1");
 });
 
 test("UTC labels don't depend on the viewer's time zone", () => {
