@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X11 frontend fixes from an independent review (10 bugs) — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -69,6 +69,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 26. X8 submission drafts + docs/method.md — PR #26
 27. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
 28. X10 on-demand hotspots outside stored areas — PR #28
+29. X11 frontend fixes from an independent review — PR #29
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -92,6 +93,20 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (28)
+- Did: X11. An independent read-only review of the frontend found 10 real bugs; all are fixed.
+  - **Months the backend refuses:** "To = this year" sent YYYY-12, and "From = 2000" sent 2000-01; both got a 422.
+  - **Link restore:** it merged onto stale state after client-side navigation.
+  - **Missing outlines:** demo regions had no outline offline, and shared admin links never showed their area (links now carry country + level).
+  - **Malformed links:** a bad `shape=` crashed the page; it's now validated.
+  - **Tile loader:** it slept after the last try and held slots after an abort.
+  - **Keyboard:** calendar arrow keys stopped at "not observed" months.
+  - **Radius limit:** the form allowed up to 2,000 km; the backend allows 1 to 500.
+  - **The 180° line:** shapes crossing it zoomed out to the whole world.
+  - **Two minor ones:** a failed offline-copy fetch was never retried, and the admin label used the wrong country.
+  - Checked live: the bad link renders the defaults, and offline Río Negro gets its outline and map. 28 frontend tests.
+- Next: everything left needs Khalid's accounts (I1) or the real data (R1–R6).
 
 ### Nov 3 — Khalid (27)
 - Did: X10, the PLAN §12 MVP item "hotspot dots for demo regions and on-demand elsewhere".

@@ -25,8 +25,13 @@ export default function Calendar({ data, selected, onSelect }: Props) {
     const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
     if (!d) return;
     e.preventDefault();
-    const next = grid.current?.querySelector<HTMLButtonElement>(`[data-r="${r + d[0]}"][data-c="${c + d[1]}"]`);
-    next?.focus();
+    // Step over "not observed" months (they aren't buttons) until a month or the edge of the grid.
+    for (let i = 1; i <= Math.max(rows.length, 12); i++) {
+      const [rr, cc] = [r + d[0] * i, c + d[1] * i];
+      if (rr < 0 || rr >= rows.length || cc < 0 || cc > 11) return;
+      const next = grid.current?.querySelector<HTMLButtonElement>(`[data-r="${rr}"][data-c="${cc}"]`);
+      if (next) return next.focus();
+    }
   }
 
   return (

@@ -22,9 +22,9 @@ export default function AreaPanel() {
   const [tab, setTab] = useState<Tab>("box");
   const [err, setErr] = useState<string | null>(null);
 
-  function apply(aoi: Aoi, label: string, shape: Shape) {
+  function apply(aoi: Aoi, label: string, shape: Shape, adminRef?: { country: string; level: number }) {
     setErr(null);
-    setAoi(aoi, label, { shape });
+    setAoi(aoi, label, { shape, adminRef });
   }
 
   return (
@@ -46,7 +46,10 @@ export default function AreaPanel() {
   );
 }
 
-type FormProps = { onApply: (aoi: Aoi, label: string, shape: Shape) => void; onError: (e: string) => void };
+type FormProps = {
+  onApply: (aoi: Aoi, label: string, shape: Shape, adminRef?: { country: string; level: number }) => void;
+  onError: (e: string) => void;
+};
 
 function BoxForm({ onApply, onError }: FormProps) {
   const [v, setV] = useState({ n: "31.6", s: "30.0", w: "29.9", e: "32.3" });
@@ -80,7 +83,7 @@ function PointForm({ onApply, onError }: FormProps) {
     const [lat, lon, km] = [num(v.lat), num(v.lon), num(v.km)];
     if (lat === null || lat < -90 || lat > 90) return onError("Latitude must be between −90 and 90.");
     if (lon === null || lon < -180 || lon > 180) return onError("Longitude must be between −180 and 180.");
-    if (km === null || km <= 0 || km > 2000) return onError("Radius must be between 0 and 2,000 km.");
+    if (km === null || km < 1 || km > 500) return onError("Radius must be between 1 and 500 km.");
     onApply({ type: "point", lat, lon, radius_km: km }, `${km} km around ${lat}°, ${lon}°`, circleShape(lat, lon, km));
   }
   return (
@@ -99,6 +102,7 @@ function AdminForm({ onApply, onError }: FormProps) {
   const [country, setCountry] = useState("EGY");
   const [level, setLevel] = useState(1);
   const [areas, setAreas] = useState<AdminArea[] | null>(null);
+  const [loaded, setLoaded] = useState<{ country: string; level: number } | null>(null); // what `areas` belongs to
   const [busy, setBusy] = useState(false);
 
   async function load(e: React.FormEvent) {
@@ -107,6 +111,7 @@ function AdminForm({ onApply, onError }: FormProps) {
     setBusy(true);
     try {
       const body = await api.admin(country.toUpperCase(), level);
+      setLoaded({ country: country.toUpperCase(), level });
       setAreas(body.features
         .map((f) => ({ id: f.properties.admin_id, name: f.properties.name ?? f.properties.admin_id, shape: f.geometry }))
         .sort((a, b) => a.name.localeCompare(b.name)));
@@ -134,7 +139,7 @@ function AdminForm({ onApply, onError }: FormProps) {
         <label className="field">Area
           <select defaultValue="" onChange={(e) => {
             const a = areas.find((x) => x.id === e.target.value);
-            if (a) onApply({ type: "admin", admin_id: a.id }, `${a.name}, ${country.toUpperCase()}`, a.shape);
+            if (a && loaded) onApply({ type: "admin", admin_id: a.id }, `${a.name}, ${loaded.country}`, a.shape, loaded);
           }}>
             <option value="" disabled>Pick one of {areas.length}</option>
             {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}

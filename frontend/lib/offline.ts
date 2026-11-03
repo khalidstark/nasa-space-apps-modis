@@ -15,7 +15,10 @@ const loaded = new Map<string, Promise<RegionCache | null>>();
 export function regionCache(regionId: string, base = ""): Promise<RegionCache | null> {
   if (!/^[a-z0-9-]+$/.test(regionId)) return Promise.resolve(null);
   if (!loaded.has(regionId)) {
-    loaded.set(regionId, fetch(`${base}/cache/${regionId}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    const p = fetch(`${base}/cache/${regionId}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    loaded.set(regionId, p);
+    // Only keep a copy that loaded; a failed fetch (a network blip) is tried again next time.
+    p.then((c) => { if (!c) loaded.delete(regionId); });
   }
   return loaded.get(regionId)!;
 }
