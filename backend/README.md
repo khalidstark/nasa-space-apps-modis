@@ -98,6 +98,15 @@ Choices the contract leaves open:
 
 Contract note: api.md's `days` 1–10 is kept by splitting requests; `include_filtered` and `limit` are new and work like `/hotspots`.
 
+## On-demand hotspots (X10)
+
+Points are stored for the demo regions only (PLAN §3). When `/api/hotspots` (or a hotspot export) finds no stored points, the server has `FIRMS_MAP_KEY`, and the span is ≤ 31 days, it fetches the points from the FIRMS area API instead. The response then has `on_demand: true`.
+
+- **Products:** FIRMS's `data_availability` (cached 6 h) says where standard processing ends. Earlier days use the standard products (`MODIS_SP`, `VIIRS_*_SP`), later days the NRT ones. If that call fails, standard data is assumed to end 120 days back.
+- **Cost:** no request goes out for a satellite before it flew, and rows are labelled `archive` or `nrt` from their version. A month costs about 28 FIRMS transactions.
+- **Limits:** the same as `/nrt` (budget, query box cap, byte cap, the key never logged), and answers are cached.
+- **Without a key, or beyond 31 days:** the answer is the old 503 `data_unavailable`.
+
 ## OpenAPI snapshot (X7)
 
 `contracts/openapi.json` is the API's OpenAPI schema, generated from the code: `python -m app.openapi`. `tests/test_openapi.py` fails when it's stale, so any change to a request or response shows up in the PR. The frontend can generate TypeScript types from it (`npx openapi-typescript ../contracts/openapi.json -o lib/api-types.ts`). Live docs: `/api/docs`.

@@ -62,7 +62,10 @@ export type HotspotProps = {
   cell_id: number; source: string;
 };
 export type Hotspots = GeoJSON.FeatureCollection<GeoJSON.Point, HotspotProps> & {
-  total: number; truncated: boolean; source?: "nrt"; meta: Meta;
+  total: number; truncated: boolean; source?: "nrt";
+  /** Fetched live from the FIRMS area API: the area has no stored points (backend X10). */
+  on_demand?: boolean;
+  meta: Meta;
 };
 
 export type Place = {

@@ -98,7 +98,8 @@ export default function MapView({ hotspots, loading }: Props) {
   const map = useRef<maplibregl.Map | null>(null);
   const draw = useRef<TerraDraw | null>(null);
   const [ready, setReady] = useState(false);
-  const first = useRef(true); // the map already opens on the first area
+  // The shape the map opened on; a different one (a shared link restored a moment later) still gets fitted.
+  const opened = useRef<Shape | null | undefined>(undefined);
   const [tool, setTool] = useState<Tool>("none");
   const { shape, aoiLabel, month, hotspot, setAoi, selectHotspot } = useSelection();
 
@@ -106,6 +107,7 @@ export default function MapView({ hotspots, loading }: Props) {
   useEffect(() => {
     if (!el.current) return;
     const start = useSelection.getState().shape;
+    opened.current = start;
     const m = new maplibregl.Map({
       container: el.current, style: STYLE, maxZoom: 12,
       // Open straight on the area: no zoom animation, so no tiles fetched and thrown away.
@@ -174,8 +176,8 @@ export default function MapView({ hotspots, loading }: Props) {
     const m = map.current;
     if (!ready || !m) return;
     (m.getSource("aoi") as GeoJSONSource).setData(shape ? { type: "Feature", geometry: shape, properties: {} } : EMPTY);
-    if (shape && !first.current) fit(m, shape);
-    first.current = false;
+    if (shape && shape !== opened.current) fit(m, shape);
+    opened.current = undefined;
   }, [ready, shape]);
 
   // Hotspots of the selected month.

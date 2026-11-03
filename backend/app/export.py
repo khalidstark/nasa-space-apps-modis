@@ -104,7 +104,7 @@ def export(body: ExportRequest, request: Request):
 
 def _hotspots(body: ExportRequest, request: Request) -> Response:
     start, end = _date_arg(body.start, "start"), _date_arg(body.end, "end")
-    df, aoi = hotspot_frame(request, body.aoi, start, end, body.sensors, body.include_filtered)
+    df, aoi, _ = hotspot_frame(request, body.aoi, start, end, body.sensors, body.include_filtered)
     if len(df) > MAX_EXPORT_POINTS:
         raise ApiError(422, "too_large", f"{len(df):,} points; exports are limited to {MAX_EXPORT_POINTS:,}. "
                        "Narrow the dates or the area.", {"points": len(df), "limit_points": MAX_EXPORT_POINTS})
