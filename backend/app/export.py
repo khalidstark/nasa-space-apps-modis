@@ -29,9 +29,11 @@ router = APIRouter(prefix="/api")
 
 MAX_BANDS = 120
 MAX_CSV_ROWS = 5_000_000
-# 30M float32 pixels ≈ 120 MB in memory: a 5M km² AOI with 120 monthly bands fits easily;
-# a multi-part AOI spread across continents does not.
-MAX_TIFF_PIXELS = 30_000_000
+# Measured peak memory is ~20 bytes per pixel plus ~60 MB (the float32 array, the uncompressed
+# staging file and the COG copy with overviews): 30M pixels took +640 MB, too close to the API's
+# 1 GB cap. 10M takes ~+250 MB and still fits a compact 5M km² AOI near the equator with 120
+# monthly bands; a multi-part AOI spread across continents does not.
+MAX_TIFF_PIXELS = 10_000_000
 # Point exports are built in memory; a year of a 500k km² area in a busy fire region stays under this.
 MAX_EXPORT_POINTS = 200_000
 NODATA = -1.0
