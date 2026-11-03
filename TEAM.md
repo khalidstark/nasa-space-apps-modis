@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X8 submission drafts: Space Apps project page text, 7 slides, 30 s video, docs/method.md (R6 prep) — Khalid
+- X9 Nov 13 runbook + one script for the real-data build, tested end to end on mock — Khalid
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -66,6 +66,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 23. U2 map, drawing, place search — PR #23
 24. U5 exports, share link, offline fallback — PR #24
 25. U6 landing page + Method page — PR #25
+26. X8 submission drafts + docs/method.md — PR #26
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
