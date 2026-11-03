@@ -5,14 +5,17 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, Region } from "@/lib/api";
 import { monthLabel } from "@/lib/format";
+import { bboxShape, circleShape, type Shape } from "@/lib/geo";
+import { decode, encode } from "@/lib/share";
 import { useCalendar, useHotspots, useRegions, useStats } from "@/lib/queries";
 import { useSelection } from "@/lib/store";
 import AreaPanel from "./AreaPanel";
 import Brand from "./Brand";
 import Calendar from "./Calendar";
+import ExportMenu from "./ExportMenu";
 import HotspotPanel from "./HotspotPanel";
 import StatsPanel from "./StatsPanel";
 import "./explorer.css";
@@ -45,13 +48,40 @@ export default function Explorer() {
 
   // A month outside the calendar (new area, raw VIIRS before 2012) falls back to the newest one.
   const data = cal.data;
+  const observed = useMemo(() => (data ? data.years.flatMap((y, i) => data.matrix[i]
+    .map((v, m) => (v === null ? null : `${y}-${String(m + 1).padStart(2, "0")}`))).filter((x): x is string => x !== null) : []), [data]);
   useEffect(() => {
     if (!data || cal.isPlaceholderData) return;
-    const observed = data.years.flatMap((y, i) => data.matrix[i].map((v, m) => (v === null ? null : `${y}-${String(m + 1).padStart(2, "0")}`)))
-      .filter((x): x is string => x !== null);
     if (observed.length && (s.month === null || !observed.includes(s.month))) s.selectMonth(observed[observed.length - 1]);
-  }, [data, cal.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [observed, cal.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The URL holds the view (U5): read it once, then keep it up to date.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    const shared = decode(window.location.search);
+    if (!shared.aoi) return;
+    const a = shared.aoi;
+    const region = a.type === "region" ? FALLBACK_REGIONS.find((r) => r.region_id === a.region_id) : undefined;
+    const shape: Shape | null = a.type === "bbox" ? bboxShape(a.bbox as [number, number, number, number])
+      : a.type === "point" ? circleShape(a.lat, a.lon, a.radius_km)
+      : a.type === "polygon" ? (a.geometry as unknown as Shape) : null;
+    s.replace({ ...shared, aoiLabel: region ? `${region.name}, ${region.country}` : shared.aoiLabel, shape, hotspot: null });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restored.current) return;
+    const q = encode(s);
+    if (`?${q}` !== window.location.search) window.history.replaceState(null, "", `?${q}`);
+  }, [s.aoi, s.aoiLabel, s.start, s.end, s.view, s.metric, s.month]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Region outlines arrive with /api/regions; fill in the shape if the page started without one.
+  useEffect(() => {
+    const r = regions.data?.regions.find((x) => s.aoi.type === "region" && x.region_id === s.aoi.region_id);
+    if (r && !s.shape) s.replace({ shape: r.geometry });
+  }, [regions.data, s.aoi]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const offline = [cal.data, stats.data, hotspots.data].some((d) => d && "offline" in d && d.offline);
   const regionList = regions.data?.regions ?? FALLBACK_REGIONS;
   const activeRegion = s.aoi.type === "region" ? s.aoi.region_id : null;
 
@@ -68,10 +98,14 @@ export default function Explorer() {
             </button>
           ))}
         </div>
-        <div className="exports" id="exports-slot">
-          <Link href="/method" className="muted" style={{ fontSize: 14 }}>How it works</Link>
-        </div>
+        <ExportMenu latest={observed.at(-1) ?? null} />
       </header>
+      {offline && (
+        <p className="warn offline" role="status">
+          The server isn&apos;t answering, so you&apos;re seeing the saved copy of this demo region. Other areas, months
+          and exports come back when it does.
+        </p>
+      )}
 
       <div className="main">
         <aside className="rail" aria-label="Filters">
