@@ -80,11 +80,14 @@ export type Validation = {
   data_version: string; metric: Metric; model: string;
   overlap_period: [string, string]; cross_validation: string; unit_of_scoring?: string;
   overall: { r2: number; bias: number; mae: number; rmse: number; n: number };
-  by_model: { model: string; r2: number; bias: number; mae: number; rmse: number }[];
+  by_model: { model: string; r2: number; bias: number; mae: number; rmse: number; r2_1deg?: number | null }[];
   break_test: {
     raw_ratio_after_vs_before_2012: number; harmonized_ratio_after_vs_before_2012: number;
     pettitt_p_raw: number; pettitt_p_harmonized: number;
+    /** X14: the same ratio at fake break years. */
+    placebo_ratios_harmonized?: Record<string, number>;
   };
+  season_check?: { corr_month_shares: number; peak_month_before: number; peak_month_after: number };
   series: { years: number[]; raw: number[]; harmonized: number[] };
   scatter_sample: [number, number][];
   strata: { total: number; fallback_used: number };

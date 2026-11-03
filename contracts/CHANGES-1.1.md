@@ -31,6 +31,14 @@ Everything the code does that the 1.0 contracts (PR #1) don't say, or say differ
 - [ ] **Static mask (X13).** Built from types 1, 2 and 3: type 2 in ≥ 6 months, or types 1/3 in ≥ 2 months. NRT and API rows have no `type`, so the mask is what keeps volcanoes and offshore flares out of those months.
 - [ ] **S-NPP has stopped (X13).** FIRMS: delivery of new S-NPP data ceased on Nov. 2, 2026. `platforms.py` records the end date.
 
+- [ ] **Grid (X14).** `grid_monthly` adds `detections_big` and `fire_days_big`: the part MODIS could have seen. VIIRS fire clusters (same satellite, overpass minute and 0.02° box) at or above MODIS's FRP floor, 4.44A + 0.52 MW by day and 4.43A + 1.01 MW by night (A = median MODIS pixel area). For MODIS rows they equal `detections` and `fire_days`. The grid report gives the floor used.
+- [ ] **Harmonization v2 (X14).**
+  - New model M3, "split": k × MODIS + small(c, m) × r (docs/method.md §4.5).
+  - New step `noaa21_to_snpp` and origin `filled_noaa21`. VIIRS → VIIRS steps are always M0.
+  - Fitting windows: Aqua → S-NPP 2012-02 to 2022-12, Terra → Aqua 2003 to 2011.
+  - `stratum_id = "climatology"` marks M3 rows with no detection at all that month.
+- [ ] **validation.json (X14).** `by_model[].r2_1deg`, `break_test.placebo_ratios_harmonized` and `season_check`. `overlap_period` is now the Aqua → S-NPP fitting window.
+
 ## api.md
 
 - [ ] **`/nrt`:**
