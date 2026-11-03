@@ -26,8 +26,9 @@ PLATFORMS = {
         Platform("Aqua", "MODIS", "Aqua", date(2002, 7, 4), 13.5, 1.5),
         Platform("SNPP", "VIIRS", "N", date(2012, 1, 20), 13.5, 1.5),
         # NOAA-20 trails S-NPP by about 50 minutes; NOAA-21 sits between them.
+        # Start dates are the FIRMS archive download page's "Temporal Coverage".
         Platform("NOAA20", "VIIRS", "N20", date(2018, 4, 1), 13.5 + 50 / 60, 1.5 + 50 / 60),
-        Platform("NOAA21", "VIIRS", "N21", date(2023, 4, 1), 13.5 + 25 / 60, 1.5 + 25 / 60),
+        Platform("NOAA21", "VIIRS", "N21", date(2023, 3, 1), 13.5 + 25 / 60, 1.5 + 25 / 60),
     ]
 }
 

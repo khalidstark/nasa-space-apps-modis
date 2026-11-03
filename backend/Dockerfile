@@ -27,7 +27,7 @@ FROM base AS data
 RUN cd pipeline && uv export --locked --no-dev --extra plots --no-hashes --no-emit-project -o /tmp/plots.txt \
  && uv pip install --python /opt/venv/bin/python -r /tmp/plots.txt
 RUN python -m almatafi.mock --out /data/raw/mock --messy-year 0 \
- && python -m almatafi.ingest /data/raw/mock/modis/*.csv /data/raw/mock/viirs/*.csv \
+ && python -m almatafi.ingest /data/raw/mock/modis/*.csv /data/raw/mock/viirs-*/*.csv \
         --out /data/clean --reports /data/reports --source mock \
  && python -m almatafi.grid --clean /data/clean --out /data/grid --reports /data/reports \
  && python -m almatafi.harmonize --grid /data/grid --out /data/harmonized --validation /data/validation \
