@@ -282,3 +282,14 @@ def test_point_id_is_stable(tmp_path):
     again, _ = _clean_rows(tmp_path, [MODIS_ROW | {"latitude": "30.10", "satellite": "A"}])
     assert df["point_id"].iloc[0] == again["point_id"].iloc[0]
     assert len(df["point_id"].iloc[0]) == 16
+
+
+def test_auto_source_labels_each_row_from_its_version(tmp_path):
+    """A real download mixes standard and NRT files for the same year; one run labels each row."""
+    sp = _csv(tmp_path, [MODIS_ROW | {"version": "6.1"}], "sp.csv")
+    nrt = _csv(tmp_path, [MODIS_ROW | {"version": "6.1NRT", "acq_time": "1131"}], "nrt.csv")
+    viirs = _csv(tmp_path, [VIIRS_ROW | {"version": "2.0NRT"}], "v.csv")
+    r = ingest([sp, nrt, viirs], tmp_path / "clean", tmp_path / "rep", "auto", today=TODAY)
+    df = read_clean(tmp_path / "clean")
+    assert sorted(zip(df["version"], df["source"])) == [("2.0NRT", "nrt"), ("6.1", "archive"), ("6.1NRT", "nrt")]
+    assert r["data_version"].startswith("firms-")

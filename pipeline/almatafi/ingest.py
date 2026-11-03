@@ -198,12 +198,18 @@ def clean(raw: pd.DataFrame, sensor: str, source: str, today: date | None = None
         "confidence_pct": pct[k],
         "fire_type": fire_type[k],
         "version": raw["version"].str.strip()[k],
-        "source": source,
+        "source": source_of(raw["version"][k]) if source == "auto" else source,
     }).reset_index(drop=True)
     out.insert(0, "point_id", point_ids(out))
     out["cell_id"] = cells.cell_ids(out["lat"], out["lon"])
     assert len(out) + sum(dropped.values()) == n
     return out, dropped
+
+
+def source_of(version: pd.Series) -> np.ndarray:
+    """`nrt` for FIRMS near real time rows (version `6.1NRT`, `2.0NRT`, or RT/URT), else `archive`.
+    A real download mixes both, and they share year partitions, so one run labels each row."""
+    return np.where(version.str.strip().str.upper().str.endswith("RT"), "nrt", "archive")
 
 
 def point_ids(df: pd.DataFrame) -> list[str]:
@@ -291,7 +297,7 @@ def ingest(files: list[Path], out: Path, reports: Path, source: str,
            today: date | None = None, run_id: str | None = None) -> dict:
     now = datetime.now(timezone.utc)
     run_id = run_id or now.strftime("%Y-%m-%dT%H-%M-%SZ")
-    data_version = f"{source}-{(today or now.date()):%Y%m%d}"
+    data_version = f"{'firms' if source == 'auto' else source}-{(today or now.date()):%Y%m%d}"
 
     frames, dropped, rows_read, extra = [], Counter({k: 0 for k in DROP_KEYS}), 0, {}
     for path in files:
@@ -341,10 +347,10 @@ def main(argv=None) -> None:
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, default=REPO / "data" / "clean")
     ap.add_argument("--reports", type=Path, default=REPO / "data" / "reports")
-    ap.add_argument("--source", choices=["archive", "nrt", "mock"],
-                    help="default: mock if every file is under a mock/ folder, else archive")
+    ap.add_argument("--source", choices=["auto", "archive", "nrt", "mock"],
+                    help="default: mock if every file is under a mock/ folder, else auto (nrt or archive per row, from version)")
     args = ap.parse_args(argv)
-    source = args.source or ("mock" if all("mock" in p.parts for p in args.files) else "archive")
+    source = args.source or ("mock" if all("mock" in p.parts for p in args.files) else "auto")
     r = ingest(args.files, args.out, args.reports, source)
     print(f"{r['rows_kept']:,} of {r['rows_read']:,} rows kept; "
           f"dropped {sum(r['dropped'].values()):,} {dict((k, v) for k, v in r['dropped'].items() if v)}")
