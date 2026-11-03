@@ -33,14 +33,14 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
-- Phase 3 (Nov 9 → Nov 12): (I1 in progress)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
+- Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
 - **Before R3** (pipeline, Khalid's area): X18 ingest holds a whole run in memory as text (~0.5–0.7 KB per row), so a global VIIRS year needs ~10–30 GB. Ingest per file or in chunks. Details: `docs/reviews/pr-04-d2-ingest.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- I1 staging deploy + auto-deploy on merge to `main` — Hamza (with Claude), branch `hamza/i1-deploy`. Backend: rootless Podman on Hamza's VPS behind a Cloudflare Tunnel; frontend: Cloudflare Workers static assets. Agreed with Khalid.
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. D2 ingest → clean — PR #4 (+ review fixes, `main` merged in)
@@ -72,6 +72,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 27. X12 explorer redesign — PR #30
 28. X13 backend and pipeline bug fixes — PR #31
 29. X14 harmonization v2 from the literature — PR #32
+30. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: Khalid adds the two Cloudflare secrets and removes the temporary branch trigger in `deploy.yml`
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
@@ -92,6 +93,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (with Claude)
+- Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
+- Next: Khalid adds `CLOUDFLARE_API_TOKEN` (sent privately) and `CLOUDFLARE_ACCOUNT_ID` secrets, and removes the temporary `push: hamza/i1-deploy` trigger before merging. On Nov 13 (R2/R3): real data bundle via `ALMATAFI_DATA_URL` in the VPS's `api.env`; it re-downloads on every container recreate, so decide on a data volume then. `render.yaml` is unused now.
+- Broken / blocked: the frontend deploy job fails until the secrets exist (the backend job works). About 3 min of API downtime during setup while fixing rollback (pod → network) and the health check; the offline copy covered the demo regions.
 
 ### Nov 3 — Claude (4)
 - Did: reviewed PR #4 (10 findings, `docs/reviews/pr-04-d2-ingest.md`). Fixed: a second file for the same year no longer deletes the first one's points (merged, archive copy wins over NRT); platform end dates, non-finite values and `instrument` are checked; `point_id` text no longer depends on pandas iteration; the re-run test now tests something. Added X18 (ingest memory) to the Board. Merged `main` into PR #4.
