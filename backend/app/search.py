@@ -57,13 +57,16 @@ class Nominatim:
         if slot > now:
             self.sleep(slot - now)
         try:
+            # English names: without accept-language, Nominatim answers in the local script
+            # ("كفر الشيخ" for Kafr El Sheikh, "Viti" for Fiji).
             r = self.client.get(self.url, params={"q": q, "format": "jsonv2", "limit": limit,
-                                                  "polygon_geojson": 1, "polygon_threshold": 0.001})
+                                                  "polygon_geojson": 1, "polygon_threshold": 0.001,
+                                                  "accept-language": "en"})
             r.raise_for_status()
             raw = r.json()
             if not isinstance(raw, list):
                 raise ValueError("unexpected response")
-            results = [_place(item) for item in raw]
+            results = [_crossing_bbox(_place(item)) for item in raw]
         except (httpx.HTTPError, ValueError, KeyError, TypeError, shapely.errors.ShapelyError):
             raise ApiError(502, "upstream_error", "Place search is unavailable right now; try again shortly.",
                            {"upstream": "nominatim"}) from None
@@ -119,6 +122,19 @@ def _place(item: dict) -> dict:
         "bbox": [west, south, east, north],
         "geometry": _simplified(item.get("geojson")),
     }
+
+
+def _crossing_bbox(place: dict) -> dict:
+    """Nominatim gives a place in parts on both sides of 180° (Fiji, Chukotka) a world-wide
+    bbox, [-180, s, 180, n]. Take the smallest box around the parts instead, which crosses
+    180° (west > east), as RFC 7946 and the AOI contract allow."""
+    from shapely.geometry import shape
+
+    from app.aoi import _rfc7946_bbox
+
+    if place["geometry"] and place["bbox"][0] <= -179.9 and place["bbox"][2] >= 179.9:
+        place["bbox"] = _rfc7946_bbox(shape(place["geometry"]))
+    return place
 
 
 @router.get("/search")
