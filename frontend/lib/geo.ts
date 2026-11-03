@@ -22,17 +22,40 @@ export function circleShape(lat: number, lon: number, km: number, steps = 64): S
     const θ = (2 * Math.PI * i) / steps;
     const φ2 = Math.asin(Math.sin(φ1) * Math.cos(d) + Math.cos(φ1) * Math.sin(d) * Math.cos(θ));
     const λ2 = λ1 + Math.atan2(Math.sin(θ) * Math.sin(d) * Math.cos(φ1), Math.cos(d) - Math.sin(φ1) * Math.sin(φ2));
-    ring.push([((((λ2 * 180) / Math.PI + 540) % 360) - 180), (φ2 * 180) / Math.PI]);
+    // Not wrapped into ±180: a circle near the 180° line stays one ring (MapLibre draws lon > 180).
+    ring.push([(λ2 * 180) / Math.PI, (φ2 * 180) / Math.PI]);
   }
   return { type: "Polygon", coordinates: [ring] };
 }
 
-/** [w, s, e, n] of a shape, for fitting the map. */
+/** [w, s, e, n] of a shape, for fitting the map. A shape split at 180° comes back as one
+ *  box with east > 180 (MapLibre accepts that), not as the whole world. */
 export function shapeBounds(shape: Shape): [number, number, number, number] {
   const rings = shape.type === "Polygon" ? shape.coordinates : shape.coordinates.flat();
-  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const ring of rings) for (const [x, y] of ring) {
-    w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y);
-  }
-  return [w, s, e, n];
+  const box = (shift: boolean) => {
+    let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const ring of rings) for (const [x0, y] of ring) {
+      const x = shift && x0 < 0 ? x0 + 360 : x0;
+      w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y);
+    }
+    return [w, s, e, n] as [number, number, number, number];
+  };
+  const plain = box(false);
+  if (plain[2] - plain[0] <= 180) return plain;
+  const shifted = box(true);
+  return shifted[2] - shifted[0] < plain[2] - plain[0] ? shifted : plain;
+}
+
+/** A GeoJSON Polygon/MultiPolygon with real coordinates, or null. For geometry from a URL. */
+export function validShape(g: unknown): Shape | null {
+  const pt = (p: unknown) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+    Math.abs(p[0] as number) <= 540 && Math.abs(p[1] as number) <= 90;
+  const ring = (r: unknown) => Array.isArray(r) && r.length >= 4 && r.length <= 5000 && r.every(pt);
+  const poly = (p: unknown) => Array.isArray(p) && p.length >= 1 && p.length <= 100 && p.every(ring);
+  if (!g || typeof g !== "object") return null;
+  const { type, coordinates } = g as { type?: unknown; coordinates?: unknown };
+  if (type === "Polygon" && poly(coordinates)) return g as Shape;
+  if (type === "MultiPolygon" && Array.isArray(coordinates) && coordinates.length >= 1 && coordinates.length <= 100 &&
+      coordinates.every(poly)) return g as Shape;
+  return null;
 }

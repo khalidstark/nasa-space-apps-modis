@@ -11,6 +11,7 @@ export type Selection = {
   aoi: Aoi;
   aoiLabel: string;
   shape: Shape | null;         // for drawing the area on the map
+  adminRef: { country: string; level: number } | null; // where an admin AOI's outline comes from
   start: string;
   end: string | null;          // null = up to the newest month
   view: View;
@@ -20,7 +21,8 @@ export type Selection = {
 };
 
 type Actions = {
-  setAoi: (aoi: Aoi, label: string, opts?: { month?: string | null; shape?: Shape | null }) => void;
+  setAoi: (aoi: Aoi, label: string, opts?: { month?: string | null; shape?: Shape | null;
+                                              adminRef?: Selection["adminRef"] }) => void;
   setRange: (start: string, end: string | null) => void;
   setView: (view: View) => void;
   setMetric: (metric: Metric) => void;
@@ -33,6 +35,7 @@ export const DEFAULT: Selection = {
   aoi: { type: "region", region_id: "nile-delta" },
   aoiLabel: "Nile Delta, Egypt",
   shape: bboxShape([29.9, 30.0, 32.3, 31.6]),
+  adminRef: null,
   start: "2001-01",
   end: null,
   view: "harmonized",
@@ -44,7 +47,7 @@ export const DEFAULT: Selection = {
 export const useSelection = create<Selection & Actions>()((set) => ({
   ...DEFAULT,
   setAoi: (aoi, aoiLabel, opts = {}) => set((s) => ({
-    aoi, aoiLabel, shape: opts.shape ?? null, hotspot: null,
+    aoi, aoiLabel, shape: opts.shape ?? null, adminRef: opts.adminRef ?? null, hotspot: null,
     month: opts.month === undefined ? s.month : opts.month,
   })),
   setRange: (start, end) => set({ start, end }),

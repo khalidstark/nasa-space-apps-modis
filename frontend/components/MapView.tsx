@@ -41,7 +41,12 @@ maplibregl.addProtocol("gibs", (params, abort) => slot(async () => {
       // GIBS's 500s carry no CORS header, so the browser reports them as a network error.
       if (abort.signal.aborted) throw e;
     }
-    await new Promise((r) => setTimeout(r, Math.min(4000, 400 * 2 ** attempt) + Math.random() * 300));
+    if (attempt === tries - 1) break; // no wait after the last try
+    // The wait holds a slot, so stop it as soon as MapLibre no longer wants the tile.
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(resolve, Math.min(4000, 400 * 2 ** attempt) + Math.random() * 300);
+      abort.signal.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("aborted", "AbortError")); }, { once: true });
+    });
   }
   return { data: BLANK };
 }));
