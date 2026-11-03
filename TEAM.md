@@ -17,7 +17,7 @@ This file is how we stay in sync. Every work session starts and ends here.
 | Person | Area | Owns |
 |---|---|---|
 | Khalid | Data, harmonization, backend API | `pipeline/`, `backend/`, `data/` |
-| _Partner (add name)_ | Web app UI | `frontend/` |
+| Hamza | Web app UI | `frontend/` |
 | Both | Data contract, pitch | `contracts/`, `docs/` |
 
 _Proposed split; edit it together on day one._
@@ -33,13 +33,13 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
-- Phase 3 (Nov 9 → Nov 12): I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
+- Phase 3 (Nov 9 → Nov 12): (I1 in progress)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- I1 staging deploy + auto-deploy on merge to `main` — Hamza (with Claude), branch `hamza/i1-deploy`. Backend: rootless Podman on Hamza's VPS behind a Cloudflare Tunnel; frontend: Cloudflare Workers static assets. Agreed with Khalid.
 
 ### In review (PR open, merge in this order)
 1. F4 shared `cell_id` — PR #2 (+ review fixes and grid contract 1.0.2, `main` merged in). Contract change and new `frontend/lib/` files: need the partner's OK
