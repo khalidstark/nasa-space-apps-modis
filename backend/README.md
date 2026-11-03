@@ -26,3 +26,19 @@ All five AOI forms (polygon, bbox, point + radius, admin, region) become one pol
 - **Poles:** a circle around a pole is closed along the pole, so it keeps its true size.
 
 Endpoints then call `aoi.check_area(LIMIT_GRID_KM2 | LIMIT_POINTS_KM2, "…")` for the size limits. Admin shapes are read from `data/admin/*.geojson` (features with an `admin_id` property); B3 fills that folder from geoBoundaries.
+
+## Endpoints (B2)
+
+| Endpoint | Reads | Notes |
+|---|---|---|
+| `POST /api/calendar` | `harmonized/harmonized_monthly.parquet` (view `harmonized`) or `grid/` (views `modis`, `viirs`) | AOI ≤ 5M km². Values are ints, rounded half up. `null` = not observed (no coverage, raw VIIRS before 2012-02, outside the harmonized covered period, future). |
+| `POST /api/stats` | same | Baseline excludes the target year. z uses the sample sd. A current, partial month is compared with the same days of past years. |
+| `POST /api/hotspots` | `clean/` points | AOI ≤ 500k km², ≤ 366 days, newest first. `include_filtered: false` applies the grid's filter (MODIS ≥ 30, VIIRS not low, type 0, static mask). |
+
+Until H1/H2 write `harmonized_monthly.parquet`, the harmonized view answers **503 `data_unavailable`**; the raw views work on mock now. H2 should store `covered_start` / `covered_end` (`"YYYY-MM"`) in that file's metadata. Without them, the covered period is taken from the data.
+
+Choices the contract leaves open:
+- **Raw fire days:** fire days can't be added across platforms, so each cell takes its best platform and pass. That's a lower bound on distinct fire days.
+- **Harmonized origin:** the month's `origin` is the origin carrying most of the value in the AOI. Where there's no row, it comes from the era: Terra before 2002-07, Aqua before 2012-02, S-NPP after.
+- **Partial months:** `days_observed` is the last UTC day with any hotspot (any platform). Past years are scaled by their own share of filtered detections on days 1..N in the AOI.
+- **No spread:** when the baseline has sd = 0, `z` is `null` and `status` compares the value with the mean.
