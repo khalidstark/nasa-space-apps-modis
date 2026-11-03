@@ -18,6 +18,7 @@ import pyarrow.parquet as pq
 
 from almatafi.harmonize.align import STEPS, Aligned, align, load, overlap_pairs
 from almatafi.harmonize.models import MODELS, fit, loyo, predict, scores
+from almatafi.harmonize import validate
 
 METRICS = ("detections", "fire_days")
 HARMONIZED_SCHEMA = pa.schema([
@@ -128,14 +129,19 @@ def _write(df: pd.DataFrame, schema: pa.Schema, path: Path, meta: dict) -> None:
     pq.write_table(table.replace_schema_metadata({k.encode(): str(v).encode() for k, v in meta.items()}), path)
 
 
-def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "M1") -> dict:
-    if model not in MODELS:
-        raise ValueError(f"model must be one of {MODELS}")
+def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "auto",
+          validation_dir: Path | None = None, truth_dir: Path | None = None) -> dict:
+    """`model="auto"` picks the model with the best leave-one-year-out R² (H3)."""
+    if model not in (*MODELS, "auto"):
+        raise ValueError(f"model must be one of {MODELS} or 'auto'")
     grid, coverage = load(grid_dir)
     aligned = align(grid, coverage)
     data_version = (pq.read_schema(grid_dir / "grid_monthly.parquet").metadata or {}).get(
         b"data_version", b"unknown").decode()
 
+    cv = validate.cross_validate(aligned)
+    if model == "auto":
+        model = validate.choose_model(cv)
     fits, model_rows = fit_all(aligned, model)
     product = harmonize(aligned, fits, model)
 
@@ -155,8 +161,16 @@ def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "M1") -> di
         "strata_used": int(converted["stratum_id"].nunique()),
         "fallback_rows": int((~converted["stratum_id"].str.match(r"^t\d+-m\d\d$")).sum()),
         "fitted": {f"{m}/{s}/{mod}": len(p) for (m, s, mod), p in fits.items()},
+        "r2_by_model": {m: cv[m]["scores"]["r2"] for m in MODELS},
         "outputs": [str(out_dir / "harmonized_monthly.parquet"), str(out_dir / "models.parquet")],
     }
+    if validation_dir is not None:
+        if truth_dir is not None and not data_version.startswith("mock"):
+            truth_dir = None  # the truth check only means something on mock data
+        v = validate.validation(aligned, cv, model, grid, product, data_version, truth_dir)
+        report["outputs"] += validate.write(v, cv, validation_dir)
+        report["break_test"] = v["break_test"]
+        report["mock_truth"] = v["mock_truth"]
     reports.mkdir(parents=True, exist_ok=True)
     path, i = reports / f"harmonize_{run_id}.json", 1
     while path.exists():
