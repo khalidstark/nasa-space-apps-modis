@@ -6,12 +6,12 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef } from "react";
-import type { ApiError, Region } from "@/lib/api";
+import { api, type ApiError, type Region } from "@/lib/api";
 import { monthLabel } from "@/lib/format";
 import { bboxShape, circleShape, type Shape } from "@/lib/geo";
 import { decode, encode } from "@/lib/share";
 import { useCalendar, useHotspots, useRegions, useStats } from "@/lib/queries";
-import { useSelection } from "@/lib/store";
+import { DEFAULT, useSelection } from "@/lib/store";
 import AreaPanel from "./AreaPanel";
 import Brand from "./Brand";
 import Calendar from "./Calendar";
@@ -26,12 +26,19 @@ const MapView = dynamic(() => import("./MapView"), {
   loading: () => <div className="map map-placeholder"><p className="hint">Loading the map…</p></div>,
 });
 
-const FALLBACK_REGIONS: Pick<Region, "region_id" | "name" | "country" | "default_month">[] = [
-  { region_id: "nile-delta", name: "Nile Delta", country: "Egypt", default_month: "2026-10" },
-  { region_id: "rio-negro", name: "Río Negro", country: "Argentina", default_month: "2026-07" },
+type RegionInfo = Pick<Region, "region_id" | "name" | "country" | "default_month" | "bbox"> & { geometry?: Region["geometry"] };
+
+// Built in, so the pills and the map still work when /api/regions can't be reached.
+const FALLBACK_REGIONS: RegionInfo[] = [
+  { region_id: "nile-delta", name: "Nile Delta", country: "Egypt", default_month: "2026-10", bbox: [29.9, 30.0, 32.3, 31.6] },
+  { region_id: "rio-negro", name: "Río Negro", country: "Argentina", default_month: "2026-07", bbox: [-71.8, -41.8, -68.0, -39.5] },
 ];
 
-const YEARS = Array.from({ length: new Date().getUTCFullYear() - 2000 + 1 }, (_, i) => 2000 + i);
+const regionShape = (r: RegionInfo): Shape => r.geometry ?? bboxShape(r.bbox);
+
+// The calendar starts in 2001 (Terra's first full year). "To" this year means the newest month.
+const THIS_YEAR = new Date().getUTCFullYear();
+const YEARS = Array.from({ length: THIS_YEAR - 2001 + 1 }, (_, i) => 2001 + i);
 
 const UNIT_NOTE = {
   harmonized: "harmonized (VIIRS S-NPP-equivalent)",
@@ -64,10 +71,21 @@ export default function Explorer() {
     if (!shared.aoi) return;
     const a = shared.aoi;
     const region = a.type === "region" ? FALLBACK_REGIONS.find((r) => r.region_id === a.region_id) : undefined;
-    const shape: Shape | null = a.type === "bbox" ? bboxShape(a.bbox as [number, number, number, number])
+    const shape: Shape | null = region ? regionShape(region)
+      : a.type === "bbox" ? bboxShape(a.bbox as [number, number, number, number])
       : a.type === "point" ? circleShape(a.lat, a.lon, a.radius_km)
       : a.type === "polygon" ? (a.geometry as unknown as Shape) : null;
-    s.replace({ ...shared, aoiLabel: region ? `${region.name}, ${region.country}` : shared.aoiLabel, shape, hotspot: null });
+    // Start from the defaults: a link only lists what differs from them, and the store
+    // survives client-side navigation.
+    s.replace({ ...DEFAULT, ...shared, aoiLabel: region ? `${region.name}, ${region.country}` : shared.aoiLabel, shape, hotspot: null });
+    if (a.type === "admin" && shared.adminRef) {
+      const { country, level } = shared.adminRef;
+      api.admin(country, level).then((doc) => {
+        const f = doc.features.find((x) => x.properties.admin_id === a.admin_id);
+        const now = useSelection.getState();
+        if (f && now.aoi.type === "admin" && now.aoi.admin_id === a.admin_id) now.replace({ shape: f.geometry });
+      }).catch(() => { /* the data still loads; only the outline is missing */ });
+    }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!restored.current) return;
@@ -93,7 +111,7 @@ export default function Explorer() {
           {regionList.map((r) => (
             <button key={r.region_id} type="button" className="pill" aria-pressed={activeRegion === r.region_id}
                     onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`,
-                                             { month: r.default_month, shape: "geometry" in r ? (r as Region).geometry : null })}>
+                                             { month: r.default_month, shape: regionShape(r) })}>
               {r.name}, {r.country}
             </button>
           ))}
@@ -114,15 +132,16 @@ export default function Explorer() {
             <h2>Years</h2>
             <div className="grid2">
               <label className="field">From
-                <select value={s.start.slice(0, 4)} onChange={(e) => s.setRange(`${e.target.value}-01`, s.end)}>
+                <select value={Math.max(2001, Number(s.start.slice(0, 4)))} onChange={(e) => s.setRange(`${e.target.value}-01`, s.end)}>
                   {YEARS.map((y) => <option key={y} value={y} disabled={s.end !== null && `${y}` > s.end.slice(0, 4)}>{y}</option>)}
                 </select>
               </label>
               <label className="field">To
                 <select value={s.end ? s.end.slice(0, 4) : "newest"}
-                        onChange={(e) => s.setRange(s.start, e.target.value === "newest" ? null : `${e.target.value}-12`)}>
+                        onChange={(e) => s.setRange(s.start, e.target.value === "newest" || Number(e.target.value) >= THIS_YEAR
+                          ? null : `${e.target.value}-12`)}>
                   <option value="newest">Newest</option>
-                  {YEARS.map((y) => <option key={y} value={y} disabled={`${y}` < s.start.slice(0, 4)}>{y}</option>)}
+                  {YEARS.filter((y) => y < THIS_YEAR).map((y) => <option key={y} value={y} disabled={`${y}` < s.start.slice(0, 4)}>{y}</option>)}
                 </select>
               </label>
             </div>
