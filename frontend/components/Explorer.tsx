@@ -24,6 +24,7 @@ import Popover from "./Popover";
 import SensorChart from "./SensorChart";
 import Verdict from "./Verdict";
 import "./explorer.css";
+import "./explorer-x15.css";
 
 // MapLibre needs the browser, so the map is only rendered on the client.
 const MapView = dynamic(() => import("./MapView"), {
@@ -126,8 +127,13 @@ export default function Explorer() {
   const regionList = regions.data?.regions ?? FALLBACK_REGIONS;
   const activeRegion = s.aoi.type === "region" ? s.aoi.region_id : null;
 
+  // Behind the answer: a faint, blurred scene of the place (generated stills for the demo
+  // areas, Earth at night elsewhere), fading into the page.
+  const sky = activeRegion === "nile-delta" ? "/media/nile-delta.webp" : activeRegion === "rio-negro" ? "/media/rio-negro.webp" : "/media/night-orbit.webp";
+
   return (
     <div className="explorer">
+      <div className="xp-sky" aria-hidden="true" style={{ backgroundImage: `url(${sky})` }} />
       <header className="topbar">
         <Brand size={24} />
         <div className="choices">
