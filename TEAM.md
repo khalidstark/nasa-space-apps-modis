@@ -35,13 +35,14 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
 - Phase 3 (Nov 9 → Nov 12): I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
+- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X15 contract text fixes from the PR #1 review (`contracts/` only, no code) — Claude, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
-1. F1 data contract — PR #1
+1. F1 data contract — PR #1 · plus X15 contract 1.0.1 text fixes on branch `claude/project-checkout-ijjqao` (PR #1 with `main` merged in, so the TEAM.md conflict is resolved; no PR opened yet). Contract change: needs both to agree
 2. F4 shared `cell_id` — PR #2
 3. D1 mock generator — PR #3
 4. D2 ingest → clean — PR #4
@@ -90,6 +91,11 @@ From PR #2 on, each PR is built on the one before it; after merging one, the nex
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude
+- Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
+- Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
+- Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
 
 ### Nov 1 — Khalid
 - Did: F1 data contract: `contracts/README.md`, `firms-input.md`, `grid.md` (cell_id + test vectors + strata), `data-products.md`, `api.md` (10 endpoints, AOI forms, errors, shareable URL).
