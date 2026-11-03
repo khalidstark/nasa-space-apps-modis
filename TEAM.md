@@ -36,11 +36,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
-- **Before R3** (pipeline, Khalid's area): X18 ingest holds a whole run in memory as text (~0.5–0.7 KB per row), so a global VIIRS year needs ~10–30 GB. Ingest per file or in chunks. Details: `docs/reviews/pr-04-d2-ingest.md`
+- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #5 review fixes (grid data_version, SQL paths, threshold metadata, coverage warning) — Claude, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. D3 grid — PR #5 (+ review fixes, `main` merged in)
@@ -93,6 +93,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude (5)
+- Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
+- Next: Khalid looks at the fixes in his area; add the static-mask limitation to the Method page (PR #26); review PR #6 (B1 API skeleton + AOI parsing).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (with Claude)
 - Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
