@@ -33,7 +33,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
 - Phase 1 (Oct 31 → Nov 2): F2 mostly done Nov 3: real FIRMS files (MODIS 2010 for Egypt, Argentina, Chile; VIIRS S-NPP and NOAA-20 2019 for Egypt) ingest with nothing dropped (`docs/reviews/pr-08-h1-align.md`). Khalid to confirm and close it
-- Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
+- Phase 3 (Nov 9 → Nov 12): (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count (the mock's standard and NRT files never overlap since X4, so give it an overlap week to test the fix; PR #17 review). Same problem across runs: rerunning `fetch api` after FIRMS extends its standard data keeps the first run's NRT files next to the new standard files for the same days (`docs/reviews/pr-18-x5-fetch.md`) · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md` · X21 coverage for regional builds: a day counts as observed only if the platform had a hotspot in the build's own area, so in small areas quiet days look like outages and H1 drops those months from the fits (two-region mock: Terra→Aqua keeps 6 of 108 months). The Nov 13 three-country build is fine (real Aqua 2010 has a hotspot on almost every day), but Egypt alone has hotspots on 121 of 365 days. Build coverage from global data or the platforms' operating days, or at least warn when a fit loses many months. Details: `docs/reviews/pr-08-h1-align.md`
 - **Before Nov 13** (from the PR #9 review): X22 the Terra-only months (2001-01 → 2002-06) are unreliable where Terra sees little. Nile Delta, against the mock's true fires and relative to the S-NPP years: 0.52 with PR #9's M1 and 0.71 with the top of the stack's M3 (Aqua years: 0.93–0.94), so the series steps up in July 2002; single months swing from 0.2× to 3×. Terra sees 0–4 hotspots a month there (Delta fires burn in the afternoon; Aqua sees 3.8× more than Terra in that tile, 1.5× worldwide), so no model can fix single months: with M0, which PR #10 picks on the full mock, the Terra-era total is right (0.95) but 9 of the 18 months are 0. From X14 (PR #32) the automatic choice picks M3, and the Delta's Terra months come out at 0.71 (rechecked in the PR #32 review); X14's placebo years don't include 2002. The automatic model choice (PR #10) only scores Aqua → S-NPP, so it can't see any of this. Khalid: add a July 2002 break check next to the 2012 one in validation (X14 code), and score Terra → Aqua (or the Terra-era level) when choosing the model · Hamza: mark `converted_terra` months as less certain in the calendar (the API already returns `origin`) · both: a Method page limitation, and maybe a 1.1 proposal to start the default baseline in 2002-07. Details: `docs/reviews/pr-09-h2-models.md`, `pr-10-h3-validation.md`
@@ -49,11 +49,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33. Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+(nothing: all 34 PRs merged Nov 3)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] I1 staging deploy + auto-deploy — Hamza (PR #34, merged Nov 3)
 - [x] X15 cinematic UI — Khalid, Hamza (PR #33, merged Nov 3)
 - [x] X14 harmonization v2 from the literature — Khalid, Hamza (PR #32, merged Nov 3)
 - [x] X13 backend and pipeline bug fixes — Khalid, Hamza (PR #31, merged Nov 3)
