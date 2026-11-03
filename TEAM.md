@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- F3 frontend skeleton (Next.js app in `frontend/`) — Khalid, with Khalid's go-ahead to start the frontend (partner: take over any U task you want, just say so)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
