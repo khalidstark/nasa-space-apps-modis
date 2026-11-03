@@ -156,12 +156,26 @@ def _wrap(geom) -> Polygon | MultiPolygon:
     return polys[0] if len(polys) == 1 else MultiPolygon(polys)
 
 
-def _rfc7946_bbox(unwrapped) -> list[float]:
-    w, s, e, n = unwrapped.bounds
-    if e - w >= 360:
-        return [-180.0, s, 180.0, n]
-    norm = lambda x: ((x + 180) % 360) - 180 if not -180 <= x <= 180 else x  # noqa: E731
-    return [norm(w), s, norm(e), n]
+def _rfc7946_bbox(geom) -> list[float]:
+    """Smallest [west, south, east, north] around the parts of a shape already within ±180.
+
+    It crosses 180° (west > east) when the widest gap between the parts' longitudes isn't the
+    one at 180°. So a shape given as separate parts on each side (Fiji, the Aleutians) gets a
+    small crossing box, not one spanning the whole world.
+    """
+    _, s, _, n = geom.bounds
+    spans = sorted((p.bounds[0], p.bounds[2]) for p in getattr(geom, "geoms", [geom]))
+    merged = [list(spans[0])]
+    for w, e in spans[1:]:
+        if w <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([w, e])
+    gap, west, east = merged[0][0] + 360 - merged[-1][1], merged[0][0], merged[-1][1]  # the gap at 180°
+    for (_, e0), (w1, _) in zip(merged, merged[1:]):
+        if w1 - e0 > gap:
+            gap, west, east = w1 - e0, w1, e0
+    return [float(west), s, float(east), n]
 
 
 def _from_geojson(geometry: dict):
@@ -193,15 +207,15 @@ def _circle(lat: float, lon: float, radius_km: float):
         raise _invalid(f"radius_km must be between 1 and {MAX_RADIUS_KM}", radius_km=radius_km)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise _invalid("point out of range", lat=lat, lon=lon)
-    # Near a pole the circle contains the pole; use the polar cap instead.
-    reach = radius_km / 111.2
-    if lat + reach >= 90:
-        return box(lon - 180, lat - reach, lon + 180, 90)
-    if lat - reach <= -90:
-        return box(lon - 180, -90, lon + 180, lat + reach)
     az = np.linspace(0, 360, CIRCLE_POINTS, endpoint=False)
     xs, ys, _ = GEOD.fwd(np.full(az.size, lon), np.full(az.size, lat), az, np.full(az.size, radius_km * 1000))
-    return Polygon(_unwrap_ring(zip(xs, ys)))
+    ring = _unwrap_ring(list(zip(xs, ys)) + [(xs[0], ys[0])])
+    # A circle around a pole ends a full turn (±360°) from where it started once unwrapped:
+    # close it along the pole, so it keeps its true size instead of becoming a whole polar cap.
+    if abs(ring[-1][0] - ring[0][0]) > 180:
+        pole = 90.0 if lat > 0 else -90.0
+        ring += [(ring[-1][0], pole), (ring[0][0], pole)]
+    return Polygon(ring)
 
 
 def _bbox(b: list[float]):
@@ -303,7 +317,7 @@ def resolve(aoi, regions: dict, admin: AdminStore, max_area_km2: float | None = 
     area = geodesic_area_km2(geom)
     if geom.is_empty or area <= 0:
         raise _invalid("Area is empty.")
-    resolved = ResolvedAoi(geom, area, _rfc7946_bbox(raw), np.empty(0, np.int32), False)
+    resolved = ResolvedAoi(geom, area, _rfc7946_bbox(geom), np.empty(0, np.int32), False)
     if max_area_km2 is not None:
         resolved.check_area(max_area_km2, what)
     resolved.cell_ids, resolved.coarse_warning = cells_in(geom)

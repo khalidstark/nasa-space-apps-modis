@@ -128,6 +128,8 @@ For an area and a month, the count is the sum of harmonized values over the cell
 - **M3's small fires come from the 2012 to 2022 average.** A month in those years is partly inside the small-fire part of every converted year before 2012, so a spike made of small fires is compared with a slightly raised pre-2012 baseline. The demo months (2026) are outside that window.
 - A hotspot is not a fire, and no hotspot is not proof of no fire: clouds, smoke and timing hide fires.
 - The calendar counts detections, not area burned.
+- **A static source's cell is left out for the whole record.** A cell flagged as a static source (gas flares, industry, volcanoes) is masked in every month from 2001 on, so a real fire in that cell is never counted.
+- **The first 18 months are Terra only (2001-01 → 2002-06).** Aqua starts in July 2002. Where Terra sees few fires, single Terra months are unreliable even when the period's total is right: in the Nile Delta, where fires burn in the afternoon after Terra's 10:30 pass, Terra sees 0–4 hotspots a month, and on the mock half of those months came out as 0 against the true fires. Read 2001 and early 2002 with care there.
 - The record sits on a 0.1° grid (about 10 km), so small areas are coarse.
 - The conversion is learned from the overlap years, so it assumes the relation between the sensors in a region and season was the same before 2012.
 
