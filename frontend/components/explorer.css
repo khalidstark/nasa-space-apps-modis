@@ -77,3 +77,5 @@
 .cal-ramp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 14px; }
 .cal-ramp i { display: inline-block; width: 28px; height: 14px; border-radius: 3px; }
 .cal-none-key { margin-left: 12px; }
+.export-msg { font-size: 13px; color: var(--soft); min-width: 0; }
+.offline { margin: 12px 24px 0; }
