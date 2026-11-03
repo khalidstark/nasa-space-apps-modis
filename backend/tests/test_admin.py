@@ -137,3 +137,15 @@ def test_upstream_failures_are_502(tmp_path, answer):
     fake = Fake({f"{API}/EGY/ADM1/": answer})
     r = _client(tmp_path, fake).get("/api/admin", params={"country": "EGY", "level": 1})
     assert r.status_code == 502 and r.json()["error"]["details"] == {"upstream": "geoboundaries"}
+
+
+def test_a_polygon_with_a_spike_keeps_its_shape():
+    """make_valid turns it into polygons + a line; the polygon part must survive."""
+    from shapely.geometry import shape
+
+    from app.geometry import simplify_polygon
+
+    spike = {"type": "Polygon", "coordinates": [[[0, 0], [2, 0], [2, 1], [3, 1], [2, 1], [2, 2], [0, 2], [0, 0]]]}
+    out = simplify_polygon(spike)
+    assert out is not None and out["type"] == "Polygon"
+    assert shape(out).area == 4.0
