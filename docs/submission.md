@@ -28,7 +28,7 @@ Almatafi merges 25 years of NASA FIRMS fire detections from MODIS and VIIRS into
 
 **AI use disclosure:** We used Claude Code (Anthropic) as a coding assistant for parts of the pipeline, backend and web app. We designed the method, reviewed the code, and checked every result against the data ourselves.
 
-**Links:** demo [Vercel URL] · repo [make public at submission] · video [YouTube] · slides [PDF]
+**Links:** demo https://almatafi.monitorthesituations.com · repo [make public at submission] · video [YouTube] · slides [PDF]
 
 ## The 7 slides
 
