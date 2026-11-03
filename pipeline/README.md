@@ -6,7 +6,21 @@ Python package `almatafi`: FIRMS ingest, gridding, harmonization, validation.
 uv sync
 uv run pytest
 uv run python -m almatafi.mock          # writes data/raw/mock/ (about 75 MB, 6 s)
+uv run python -m almatafi.ingest ../data/raw/mock/modis/*.csv ../data/raw/mock/viirs/*.csv
+                                        # → data/clean/ (GeoParquet) + data/reports/ingest_*.json
 ```
+
+## Ingest → clean points
+
+`python -m almatafi.ingest FILES…` reads FIRMS CSVs (archive, NRT or mock), applies `contracts/firms-input.md` and writes clean points to `data/clean/sensor=…/year=…/` as GeoParquet (`contracts/data-products.md` §1). Every run writes an ingest report saying how many rows were dropped and why.
+
+- **Columns:** strict. A file that's neither MODIS nor VIIRS, or misses a required column, stops the run. Extra columns are allowed and listed in the report.
+- **Spellings:** lenient. `T`/`aqua`/`NPP`/`N20`/`1`…, `l`/`low`/`Nominal`, `d`/`n`, unpadded times.
+- **Drop reasons:** each dropped row is counted once, under the first check it fails, in the contract's order. `bad_value` (unreadable confidence, brightness, scan, track or type) is an extra key not in the contract yet.
+- **Duplicates:** removed within a file and across files in the same run.
+- **Re-runs:** new points are merged into the sensor/year partitions already there, so a second file for the same year (another country, satellite or the NRT tail) keeps the first one's points. A point already stored is kept once, archive copy first. To rebuild from scratch, delete `data/clean/` first (`scripts/build-data.sh` does).
+- **Reading back:** `almatafi.ingest.read_clean("data/clean")` gives a DataFrame with `sensor` and `year` restored. geopandas and DuckDB read the files directly.
+- **Memory:** one run holds its input in memory. For the real global archive, run one year at a time.
 
 ## Mock data (until Nov 13)
 
