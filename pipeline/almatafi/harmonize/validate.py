@@ -23,8 +23,8 @@ from almatafi.harmonize.models import MODELS, loyo, scores, tile_of
 SCATTER_MAX = 2000
 BREAK_YEAR = 2012
 # Placebo break years: if the harmonized series "jumps" as much at these as at 2012, the 2012
-# number means nothing. The years keep at least 4 years on each side.
-PLACEBO_YEARS = (2006, 2008, 2016, 2019)
+# number means nothing. Each keeps at least 4 years on each side inside its own era.
+PLACEBO_YEARS = (2005, 2007, 2017, 2020)
 
 
 def _tile(df: pd.DataFrame) -> np.ndarray:
@@ -85,10 +85,13 @@ def _jump(series: pd.Series, by: pd.Series | None = None) -> float | None:
 
 
 def placebo_breaks(series: pd.Series) -> dict:
-    """The after ÷ before ratio at fake break years, for comparison with the 2012 one."""
+    """The after ÷ before ratio at fake break years, each inside one sensor era (2001–2011 or
+    2013 on), so a real 2012 step can't leak into them. A placebo near 1 next to a 2012 ratio
+    near 1 means 2012 looks like any other year; a 2012 step would stand out."""
     out = {}
     for year in PLACEBO_YEARS:
-        before, after = series[series.index < year], series[series.index > year]
+        era = series[series.index < BREAK_YEAR] if year < BREAK_YEAR else series[series.index > BREAK_YEAR]
+        before, after = era[era.index < year], era[era.index > year]
         if len(before) >= 4 and len(after) >= 4 and before.mean():
             out[str(year)] = round(float(after.mean() / before.mean()), 3)
     return out
@@ -144,7 +147,7 @@ def validation(aligned: Aligned, cv: dict, model: str, grid: pd.DataFrame, harmo
     series = annual_series(grid, harmonized, last_year)
     tm = cv[model]["tile_months"]
     sample = tm[["x", "y"]].sample(min(SCATTER_MAX, len(tm)), random_state=0) if len(tm) else tm
-    converted = harmonized[harmonized["model"].notna()]
+    converted = harmonized[harmonized["model"].notna() & (harmonized["stratum_id"] != "climatology")]
     fd = cross_validate(aligned, "fire_days")[model]["scores"]
     first, last = pairs["ym"].min(), pairs["ym"].max()
     return {

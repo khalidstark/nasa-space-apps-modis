@@ -87,7 +87,7 @@ export default function MethodPage() {
               <div className="card stat"><span className="statnum">{fmt(v.break_test.raw_ratio_after_vs_before_2012, 2)}× → {fmt(v.break_test.harmonized_ratio_after_vs_before_2012, 2)}×</span><span>Hotspots after 2012 vs before: raw join vs our record (1.00× = no break)</span></div>
               <div className="card stat"><span className="statnum">p {fmt(v.break_test.pettitt_p_raw, 4)} → {fmt(v.break_test.pettitt_p_harmonized, 2)}</span><span>Pettitt change-point test: a clear break in the raw join, none in our record</span></div>
               {placebo.length > 0 && (
-                <div className="card stat"><span className="statnum">{fmt(Math.min(...placebo), 2)}× to {fmt(Math.max(...placebo), 2)}×</span><span>The same after-vs-before ratio at fake break years ({Object.keys(v.break_test.placebo_ratios_harmonized ?? {}).join(", ")}): 2012 looks like any other year</span></div>
+                <div className="card stat"><span className="statnum">{fmt(Math.min(...placebo), 2)}× to {fmt(Math.max(...placebo), 2)}×</span><span>The same after-vs-before ratio at fake break years inside one sensor era ({Object.keys(v.break_test.placebo_ratios_harmonized ?? {}).join(", ")}): our 2012 ratio is within that natural range</span></div>
               )}
             </div>
             <SeriesChart years={v.series.years} raw={v.series.raw} harmonized={v.series.harmonized} mock={mock} />

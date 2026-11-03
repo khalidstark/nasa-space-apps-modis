@@ -94,12 +94,12 @@ M0 to M2 can only put the small fires where MODIS happened to see something, so 
 | Leave one year out on the overlap, scored on 10° tile × month totals | R² 0.976 (M3), 0.974 (M0), 0.968 (M2), 0.963 (M1); M3 is used |
 | Same, on 1° × month totals (a small area) | R² 0.968 (M3), 0.955 (M0), 0.944 (M2), 0.930 (M1) |
 | Break at 2012: mean yearly total after ÷ before | raw join 2.87×, harmonized 1.03× |
-| Placebo break years 2006, 2008, 2016, 2019 | harmonized 0.92× to 1.09×: 2012 looks like any other year |
+| Placebo break years 2005 and 2007 (inside the MODIS era), 2017 and 2020 (inside the VIIRS era) | harmonized 0.85× to 1.08×. The 2012 ratio (1.03×) is inside that natural range; the raw join (2.87×) is far outside it |
 | Pettitt change point test | raw p = 0.0003 (break), harmonized p = 0.85 (none) |
 | Against the known fires, per region (mock only) | raw join 1.7× to 11.7×, harmonized 0.95× to 1.08× |
 | Nile Delta before 2012 (mock), M3 vs M0 | false zero months 17 → 0; October's year to year spread 0.47 → 0.40 (VIIRS era: 0.37) |
 
-The build writes `validation.json` (served at `/api/validation`), 4 charts and `validation.md`. It also writes a season check: the share of each calendar month in the year, MODIS era against VIIRS era.
+The build writes `validation.json` (served at `/api/validation`), 4 charts and `validation.md`. It also writes a season check: the share of each calendar month in the year, MODIS era against VIIRS era (mock: correlation 0.994, same peak month).
 
 **Considered, not done yet:**
 - Cloud and overpass normalization (Giglio 2006): FIRMS files carry no cloud information. It would need MOD14CMQ/MYD14CMQ.
@@ -125,6 +125,7 @@ For an area and a month, the count is the sum of harmonized values over the cell
 
 ## 7. Limits
 
+- **M3's small fires come from the 2012 to 2022 average.** A month in those years is partly inside the small-fire part of every converted year before 2012, so a spike made of small fires is compared with a slightly raised pre-2012 baseline. The demo months (2026) are outside that window.
 - A hotspot is not a fire, and no hotspot is not proof of no fire: clouds, smoke and timing hide fires.
 - The calendar counts detections, not area burned.
 - The record sits on a 0.1° grid (about 10 km), so small areas are coarse.

@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X14 harmonization v2 from the literature — Khalid (Claude), Nov 3
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -72,6 +72,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 29. X11 frontend fixes from an independent review — PR #29
 30. X12 explorer redesign — PR #30
 31. X13 backend and pipeline bug fixes — PR #31
+32. X14 harmonization v2 from the literature — PR #32
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -95,6 +96,19 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (31)
+- Did: X14, harmonization v2, after a literature review (sources in `docs/method.md` §8).
+  - **No paper builds the record we need.** None of them makes a harmonized MODIS + VIIRS *count* record from 2000 to now. The closest work is GFED5/GFED5NRT and Zheng 2026, so v2 combines their pieces. Our validation (leave one year out, Pettitt) is already stricter than what those papers report.
+  - **MODIS detection floor:** the grid now splits VIIRS at the fire power MODIS needs, 4.44A + 0.52 MW by day and 4.43A + 1.01 MW by night (Sofiev and Kouznetsov 2026), tested on fire clusters because VIIRS shares a fire's FRP over its pixels.
+  - **New model M3:** fires above the floor convert from MODIS by a ratio; fires below it come from each cell's own VIIRS record, scaled by the year's activity in its tile. On mock it wins leave one year out on 10° tiles (R² 0.976 vs 0.974) and clearly at 1° (0.968 vs 0.955). It also removes the Nile Delta's false zero months before 2012 (17 to 0), so small areas no longer look patchy.
+  - **S-NPP has stopped (Nov 2):** NOAA-20, then NOAA-21, fill S-NPP gaps, so the record continues. New `noaa21_to_snpp` step; VIIRS to VIIRS steps are plain ratios.
+  - **Calibration windows:** Aqua to S-NPP on 2012 to 2022 (Aqua's orbit drifts after), Terra to Aqua on 2003 to 2011.
+  - **More validation:** 1° scores, placebo break years inside each era (0.85× to 1.08×, so 2012's 1.03× is ordinary), and the season's shape before and after 2012.
+  - Method page, `docs/method.md`, `docs/submission.md` and the offline cache updated. 174 pipeline, 200 backend, 39 frontend tests.
+  - An independent review of the v2 code found 5 issues, all fixed: placebo windows crossed 2012 (so they couldn't detect a step), months with no MODIS rows lost their small fires, M3 crashed with no overlap, climatology rows were counted as fallbacks, and a baseline caveat (now in method.md §7).
+- Next: everything left needs Khalid's accounts (I1) or the real data (R1 to R6). On Nov 13, check that M3 still wins on real data, and check the floor coefficients against the final GMD paper.
+- Broken / blocked: not done, and noted in method.md: cloud correction (needs MOD14CMQ), land cover strata (needs MCD12Q1), exact duplicate removal (FIRMS times are to the minute).
 
 ### Nov 3 — Khalid (30)
 - Did: X13. An independent read-only review of `pipeline/` and `backend/` found 8 real bugs (each reproduced); all fixed with tests.

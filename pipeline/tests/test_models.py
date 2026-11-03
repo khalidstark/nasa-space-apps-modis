@@ -28,6 +28,14 @@ def _pairs(x, y, years=None, cell=CELL, month=10, dn="D", y_big=None):
     return add_strata(df)
 
 
+def test_m3_with_nothing_to_learn_from_predicts_zero_not_a_crash():
+    empty = _pairs([1], [1]).iloc[0:0]
+    params = fit(empty, "M3")
+    rows = add_strata(pd.DataFrame({"cell_id": [CELL], "year": [2005], "month": [10], "daynight": ["D"], "x": [3.0]}))
+    pred, _ = predict(params, "M3", rows, "x")
+    assert pred.tolist() == [0.0]
+
+
 def test_m3_splits_at_the_floor_and_keeps_small_fires_where_viirs_saw_them():
     """Big fires convert by ratio; small ones come from the cell's own climatology, averaged
     over every overlap year (a year with nothing counts as 0), times the year's activity."""

@@ -107,24 +107,30 @@ def apply(aligned: Aligned, fits: dict, model: str, metric: str) -> pd.DataFrame
 
     out = w[["cell_id", "year", "month", "daynight", "origin"]].assign(value=value, stratum_id=stratum)
     if model == "M3":
-        out = pd.concat([out, _climatology_only(w, fits[(metric, "aqua_to_snpp", "M3")])], ignore_index=True)
+        conv_months = aligned.status[aligned.status["origin"].isin(["converted_aqua", "converted_terra"])]
+        out = pd.concat([out, _climatology_only(w, fits[(metric, "aqua_to_snpp", "M3")], conv_months)],
+                        ignore_index=True)
     if metric == "fire_days":
         dim = np.array([calendar.monthrange(y, m)[1] for y, m in zip(out["year"], out["month"])])
         out["value"] = np.minimum(out["value"].to_numpy(), dim)
     return out
 
 
-def _climatology_only(w: pd.DataFrame, params: pd.DataFrame) -> pd.DataFrame:
-    """M3: converted months also get the small fires of cells where no platform saw anything."""
+def _climatology_only(w: pd.DataFrame, params: pd.DataFrame, conv_months: pd.DataFrame) -> pd.DataFrame:
+    """M3: converted months also get the small fires of cells where no platform saw anything,
+    including months where MODIS saw nothing at all in the data (then X = 0 everywhere)."""
+    empty = pd.DataFrame(columns=["cell_id", "year", "month", "daynight", "origin", "value", "stratum_id"])
+    if conv_months.empty:
+        return empty
     conv = w[w["origin"].isin(["converted_aqua", "converted_terra"])]
-    if conv.empty:
-        return pd.DataFrame(columns=["cell_id", "year", "month", "daynight", "origin", "value", "stratum_id"])
-    src = conv.assign(src=np.where(conv["origin"] == "converted_aqua", conv["Aqua"], conv.get("aqua_equivalent", 0.0)))
-    months = sorted(set(zip(conv["year"], conv["month"])))
+    if "aqua_equivalent" not in conv:
+        conv = conv.assign(aqua_equivalent=0.0)
+    src = conv.assign(src=np.where(conv["origin"] == "converted_aqua", conv["Aqua"], conv["aqua_equivalent"]))
+    months = sorted(zip(conv_months["year"].astype(int), conv_months["month"].astype(int)))
     extra = climatology_rows(params, months, conv)
     if extra.empty:
-        return extra.assign(origin=None, value=0.0, stratum_id=None)
-    origin = {(y, m): o for y, m, o in zip(conv["year"], conv["month"], conv["origin"])}
+        return empty
+    origin = {(int(y), int(m)): o for y, m, o in zip(conv_months["year"], conv_months["month"], conv_months["origin"])}
     extra["origin"] = [origin[(y, m)] for y, m in zip(extra["year"], extra["month"])]
     extra["value"] = small_part(params, extra, tile_totals(src, "src"))
     extra["stratum_id"] = "climatology"
@@ -190,8 +196,10 @@ def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "auto",
         "run_id": run_id, **meta,
         "rows": len(product),
         "months_by_origin": {k: int(v) for k, v in aligned.status["origin"].value_counts().items()},
-        "strata_used": int(converted["stratum_id"].nunique()),
-        "fallback_rows": int((~converted["stratum_id"].str.match(r"^t\d+-m\d\d$")).sum()),
+        # M3's climatology-only rows have no stratum of their own; they're counted apart.
+        "strata_used": int(converted.loc[converted["stratum_id"] != "climatology", "stratum_id"].nunique()),
+        "fallback_rows": int((~converted["stratum_id"].str.match(r"^t\d+-m\d\d$|^climatology$")).sum()),
+        "climatology_rows": int((converted["stratum_id"] == "climatology").sum()),
         "fitted": {f"{m}/{s}/{mod}": len(p) for (m, s, mod), p in fits.items()},
         "r2_by_model": {m: cv[m]["scores"]["r2"] for m in MODELS},
         "outputs": [str(out_dir / "harmonized_monthly.parquet"), str(out_dir / "models.parquet")],
