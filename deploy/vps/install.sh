@@ -19,7 +19,7 @@ as_user() { (cd /tmp && sudo -u "$U" XDG_RUNTIME_DIR=/run/user/$N DBUS_SESSION_B
 install -d -o "$U" -g "$U" -m 700 "$H/.config" "$H/.config/almatafi" "$H/.config/containers" \
   "$H/.config/containers/systemd" "$H/.config/systemd" "$H/.config/systemd/user" \
   "$H/.config/systemd/user/podman-auto-update.timer.d"
-install -o "$U" -g "$U" -m 644 "$HERE/almatafi.pod" "$HERE/almatafi-api.container" \
+install -o "$U" -g "$U" -m 644 "$HERE/almatafi.network" "$HERE/almatafi-api.container" \
   "$HERE/almatafi-tunnel.container" "$H/.config/containers/systemd/"
 install -o "$U" -g "$U" -m 644 "$HERE/podman-auto-update.timer.d/every-5-min.conf" \
   "$H/.config/systemd/user/podman-auto-update.timer.d/"

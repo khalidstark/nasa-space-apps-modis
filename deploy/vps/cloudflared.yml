@@ -4,5 +4,5 @@ tunnel: cf01f586-8895-424d-85ce-c657924bb9f3
 credentials-file: /home/nonroot/.cloudflared/cf01f586-8895-424d-85ce-c657924bb9f3.json
 ingress:
   - hostname: almatafi-api.monitorthesituations.com
-    service: http://localhost:8000
+    service: http://almatafi-api:8000
   - service: http_status:404

@@ -2,11 +2,12 @@
 # ~/.cloudflared holds config.yml (from cloudflared.yml) and the tunnel's credentials JSON.
 [Unit]
 Description=ALMATAFI Cloudflare Tunnel (almatafi-api.monitorthesituations.com)
+After=almatafi-api.service
 
 [Container]
 ContainerName=almatafi-tunnel
 Image=docker.io/cloudflare/cloudflared:2026.10.7
-Pod=almatafi.pod
+Network=almatafi.network
 Volume=%h/.cloudflared:/home/nonroot/.cloudflared:U
 Exec=tunnel --no-autoupdate run
 NoNewPrivileges=true

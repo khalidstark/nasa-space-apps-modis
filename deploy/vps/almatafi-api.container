@@ -6,15 +6,19 @@ Description=ALMATAFI API (FastAPI + DuckDB)
 [Container]
 ContainerName=almatafi-api
 Image=ghcr.io/khalidstark/almatafi-api:main
-Pod=almatafi.pod
+Network=almatafi.network
 AutoUpdate=registry
 EnvironmentFile=%h/.config/almatafi/api.env
 Environment=PORT=8000
 NoNewPrivileges=true
 DropCapability=all
-# "Started" only once the image's HEALTHCHECK (backend/Dockerfile, /api/health) passes, so a
-# broken image fails the start and gets rolled back. The image must be in Docker format: OCI
-# images drop HEALTHCHECK (podman build --format docker; GitHub's docker build keeps it).
+# "Started" only once /api/health answers, so a broken image fails the start and gets rolled
+# back. Defined here, not taken from the Dockerfile: OCI images (GitHub's build) drop HEALTHCHECK.
+# Keep the "|| exit 1": Quadlet drops a closing quote that ends the value.
+HealthCmd=python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=4)" || exit 1
+HealthInterval=30s
+HealthStartPeriod=90s
+HealthRetries=3
 HealthOnFailure=kill
 Notify=healthy
 
