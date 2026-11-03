@@ -14,3 +14,10 @@ test("network failures and 5xx get one more try", () => {
   assert.equal(shouldRetry(1, new ApiError(503, "data_unavailable", "not built")), false);
   assert.equal(shouldRetry(0, new Error("odd")), true);
 });
+
+test("an admin area the server hasn't fetched yet is tried a few more times", () => {
+  const unknownAdmin = new ApiError(404, "not_found", "Unknown admin_id", { admin_id: "46179711B72666466596415" });
+  assert.equal(shouldRetry(0, unknownAdmin), true);
+  assert.equal(shouldRetry(2, unknownAdmin), true);
+  assert.equal(shouldRetry(3, unknownAdmin), false);
+});
