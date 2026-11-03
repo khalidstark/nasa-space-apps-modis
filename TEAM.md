@@ -38,7 +38,6 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X12 explorer redesign (calendar first, plain verdict, reliable map) — Khalid (Claude), Nov 3
 - X13 backend and pipeline bug fixes from a review — Khalid (Claude), Nov 3
 - X14 harmonization v2 from the literature (scan angle, FRP floor, zero cells) — Khalid (Claude), Nov 3
 
@@ -72,6 +71,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 27. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
 28. X10 on-demand hotspots outside stored areas — PR #28
 29. X11 frontend fixes from an independent review — PR #29
+30. X12 explorer redesign — PR #30
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
