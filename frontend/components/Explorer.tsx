@@ -3,6 +3,7 @@
 // The explorer (U1): filters on the left, map in the middle, the selected month and hotspot
 // on the right, the burning calendar underneath. Everything reads the shared selection.
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect } from "react";
 import type { ApiError, Region } from "@/lib/api";
@@ -15,6 +16,12 @@ import Calendar from "./Calendar";
 import HotspotPanel from "./HotspotPanel";
 import StatsPanel from "./StatsPanel";
 import "./explorer.css";
+
+// MapLibre needs the browser, so the map is only rendered on the client.
+const MapView = dynamic(() => import("./MapView"), {
+  ssr: false,
+  loading: () => <div className="map map-placeholder"><p className="hint">Loading the map…</p></div>,
+});
 
 const FALLBACK_REGIONS: Pick<Region, "region_id" | "name" | "country" | "default_month">[] = [
   { region_id: "nile-delta", name: "Nile Delta", country: "Egypt", default_month: "2026-10" },
@@ -29,7 +36,7 @@ const UNIT_NOTE = {
   viirs: "raw VIIRS S-NPP",
 } as const;
 
-export default function Explorer({ mapSlot }: { mapSlot?: React.ReactNode }) {
+export default function Explorer() {
   const s = useSelection();
   const regions = useRegions();
   const cal = useCalendar(s.aoi, s.start, s.end, s.view, s.metric);
@@ -55,7 +62,8 @@ export default function Explorer({ mapSlot }: { mapSlot?: React.ReactNode }) {
         <div className="pills" role="group" aria-label="Demo regions">
           {regionList.map((r) => (
             <button key={r.region_id} type="button" className="pill" aria-pressed={activeRegion === r.region_id}
-                    onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`, r.default_month)}>
+                    onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`,
+                                             { month: r.default_month, shape: "geometry" in r ? (r as Region).geometry : null })}>
               {r.name}, {r.country}
             </button>
           ))}
@@ -108,7 +116,7 @@ export default function Explorer({ mapSlot }: { mapSlot?: React.ReactNode }) {
         </aside>
 
         <section className="mapcol" aria-label="Map">
-          {mapSlot ?? <div className="map-placeholder"><p className="hint">The map arrives in U2.</p></div>}
+          <MapView hotspots={hotspots.data} loading={hotspots.isFetching} />
         </section>
 
         <aside className="side" aria-label="Details">
