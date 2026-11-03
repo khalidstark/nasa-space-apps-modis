@@ -64,6 +64,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 21. F3 frontend skeleton (Next.js) — PR #21
 22. U1 + U3 + U4 explorer core — PR #22
 23. U2 map, drawing, place search — PR #23
+24. U5 exports, share link, offline fallback — PR #24
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -87,6 +88,15 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (23)
+- Did: U5.
+  - **Exports:** buttons in the top bar for the selected month's hotspots (CSV, GeoJSON), its 0.1° grid as a COG GeoTIFF, and the whole calendar as CSV, through `/api/export`.
+  - **Share:** copies a link; the URL always holds the area, month, view, metric and years (`?region=rio-negro&month=2026-07&view=viirs`), and junk in a link is ignored.
+  - **Offline fallback:** when the backend is down or asleep, the demo regions answer from `public/cache/` (a committed copy of the backend's demo cache) with a clear banner.
+  - **Checked live:** shared-link restore, offline mode with the backend stopped, and all four exports (200, right content types). 24 frontend tests.
+- Next: U6 landing page (globe) + Method page.
+- Broken / blocked: `frontend/public/cache/` holds mock numbers; rerun `python -m app.cache` + `npm run cache` on real data before the demo.
 
 ### Nov 3 — Khalid (22)
 - Did: U2.
