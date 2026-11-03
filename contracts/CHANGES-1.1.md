@@ -26,6 +26,11 @@ Everything the code does that the 1.0 contracts (PR #1) don't say, or say differ
 - [ ] **Coverage comes from detections.** A platform observed a day when it has any hotspot anywhere. That's right on the global archive and wrong on small areas, so R3 must build coverage from global data.
 - [ ] **AOI areas use the WGS84 ellipsoid.** An equator cell is 123.09 km², against 123.64 km² on grid.md's sphere (0.4%).
 
+## grid.md / data-products.md
+
+- [ ] **Static mask (X13).** Built from types 1, 2 and 3: type 2 in ≥ 6 months, or types 1/3 in ≥ 2 months. NRT and API rows have no `type`, so the mask is what keeps volcanoes and offshore flares out of those months.
+- [ ] **S-NPP has stopped (X13).** FIRMS: delivery of new S-NPP data ceased on Nov. 2, 2026. `platforms.py` records the end date.
+
 ## api.md
 
 - [ ] **`/nrt`:**
@@ -43,6 +48,12 @@ Everything the code does that the 1.0 contracts (PR #1) don't say, or say differ
   - The GeoTIFF refuses AOIs crossing 180°: export each side.
 - [ ] **`/search`.** Polygons are simplified to ≤ 2,000 vertices; failures are 502.
 - [ ] **`/admin`.** It downloads only from geoBoundaries/GitHub hosts and is capped at 60 MB per file.
+- [ ] **Raw views use one platform per month (X13).** Raw MODIS is Aqua, or Terra before 2002-07; raw VIIRS is S-NPP, or NOAA-20 after S-NPP's last full month (2026-10). Adding Terra to Aqua doubled the series when Aqua started. The `unit` strings say so.
+- [ ] **Harmonized months nobody observed are `null` (X13).** `harmonized_monthly.parquet` carries `month_origins` in its metadata (month → origin, `null` = no platform); the backend returns `null` for those months and `/stats` refuses them.
+- [ ] **`/hotspots` platforms (X13).** New `platforms` filter (null = all) and `by_platform` counts (before that filter), so a client can show the one satellite the calendar counts.
+- [ ] **No status on a short baseline (X13).** With fewer than 3 baseline years, `status` is `null`.
+- [ ] **AOI polygons (X13).** An edge longer than 180° of longitude is read as crossing 180°; send shapes wider than that with extra vertices (the explorer does). Holes are shifted by whole turns to sit on their shell.
+- [ ] **`/nrt` and on-demand hotspots (X13).** Each FIRMS source switches from standard to NRT at its own last standard day, and S-NPP is not asked for after Nov 2, 2026.
 
 ## PLAN.md (not a contract, but out of date)
 

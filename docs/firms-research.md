@@ -59,3 +59,10 @@ MODIS C6.1 from 2000-11-01 · VIIRS S-NPP from 2012-01-20 · NOAA-20 from 2018-0
 - firms-input.md §1: the area API has no `type`; the country API adds `country_id`; standard versions are `6.2` (MODIS) and `2` (VIIRS).
 - firms-input.md §5: NOAA-21 starts 2023-03-01.
 - api.md / PLAN §7: `/nrt` `days` is 1–5.
+
+## Checked Nov 3, 2026 (X13)
+
+- **NOAA-20's yearly country files are `viirs-jpss1`**, not `viirs-noaa20`: `…/data/country/viirs-jpss1/2023/viirs-jpss1_2023_Egypt.csv` answers 200, `viirs-noaa20` answers 404.
+- **NOAA-21 has no country files** (`viirs-jpss2` and `viirs-noaa21` answer 404), so it comes from the API (`VIIRS_NOAA21_SP`, then `_NRT`).
+- **The current year has no country files yet** (2026 answers 404, 2025 answers 200). This year's standard data comes from the API's `*_SP` sources.
+- **S-NPP has stopped.** FIRMS FAQ: "Delivery of new Suomi NPP data ceases on Nov. 2, 2026", at 13:00 UTC. NOAA-20 and NOAA-21 carry VIIRS after that.

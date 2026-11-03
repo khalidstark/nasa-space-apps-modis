@@ -161,3 +161,5 @@
 .pt.ln-modis { fill: #B9A68C; }
 .pt.ln-viirs { fill: var(--blue); }
 .pt.ln-harm { fill: var(--fire); }
+.plat-seg { flex-wrap: wrap; align-self: flex-start; }
+.plat-seg button { font-size: 13px; }

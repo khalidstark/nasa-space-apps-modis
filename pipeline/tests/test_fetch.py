@@ -6,8 +6,8 @@ from datetime import date
 import pytest
 
 from almatafi import fetch
-from almatafi.fetch import (FetchError, Manifest, Response, area_url, check_firms_csv, country_url,
-                            fetch_countries, fetch_nrt, fetch_one, nrt_plan, read_availability)
+from almatafi.fetch import (FetchError, Manifest, Response, api_plan, area_url, check_firms_csv, country_api_url,
+                            country_jobs, country_url, fetch_api, fetch_countries, fetch_one, read_availability)
 from almatafi.ingest import ingest, read_clean
 
 KEY = "abcdef0123456789abcdef0123456789"
@@ -26,6 +26,7 @@ AVAIL = ("data_id,min_date,max_date\n"
          "MODIS_NRT,2026-06-01,2026-11-02\nMODIS_SP,2000-11-01,2026-06-30\n"
          "VIIRS_SNPP_NRT,2026-06-01,2026-11-02\nVIIRS_SNPP_SP,2012-01-20,2026-06-30\n"
          "VIIRS_NOAA20_NRT,2026-06-01,2026-11-02\nVIIRS_NOAA21_NRT,2026-06-01,2026-11-02\n"
+         "VIIRS_NOAA21_SP,2023-03-01,2026-06-30\n"
          "LANDSAT_NRT,2022-06-20,2026-11-02\n")
 
 
@@ -54,6 +55,18 @@ def test_urls_match_firms():
         "/MODIS_NRT/29,29.5,33,32/5/2026-07-01")
     with pytest.raises(ValueError):
         area_url(KEY, "MODIS_NRT", None, 10)  # FIRMS allows 1–5 days
+    # NOAA-20's country files are "viirs-jpss1" on FIRMS (viirs-noaa20 answers 404).
+    assert country_url("viirs-noaa20", 2023, "Egypt").endswith("/viirs-jpss1/2023/viirs-jpss1_2023_Egypt.csv")
+    assert country_api_url(KEY, "VIIRS_SNPP_SP", "EGY", 5, date(2026, 1, 1)) == \
+        f"https://firms.modaps.eosdis.nasa.gov/api/country/csv/{KEY}/VIIRS_SNPP_SP/EGY/5/2026-01-01"
+    with pytest.raises(ValueError):
+        country_api_url(KEY, "MODIS_SP", "Egypt", 5)
+
+
+def test_country_jobs_skip_this_year_and_noaa21():
+    jobs = [rel for _, rel in country_jobs(["Egypt"], range(2022, 2027), this_year=2026)]
+    assert "modis/2025_Egypt.csv" in jobs and not any("2026" in j for j in jobs)
+    assert not any(j.startswith("viirs-noaa21/") for j in jobs)  # FIRMS has no NOAA-21 country files
 
 
 def test_header_check():
@@ -71,8 +84,10 @@ def test_countries_download_skip_and_resume(tmp_path):
     logs = []
     counts = fetch_countries(["Egypt", "Chile"], range(2011, 2025), tmp_path, firms, products=["viirs-snpp"],
                              sleep=no_sleep, log=logs.append)
-    # S-NPP starts 2012: 13 years × 2 countries; only Egypt 2024 exists on the fake.
-    assert len(firms.calls) == 26 and counts == {"ok": 1, "skipped": 0, "missing": 25, "empty": 0, "failed": 0}
+    # S-NPP starts 2012: 13 years × 2 countries; only Egypt 2024 exists on the fake. Chile has no
+    # file at all, which means a misspelt name, so it counts as failed.
+    assert len(firms.calls) == 26 and counts == {"ok": 1, "skipped": 0, "missing": 25, "empty": 0, "failed": 1}
+    assert any("Chile" in line and "spelling" in line for line in logs)
     assert (tmp_path / "viirs-snpp" / "2024_Egypt.csv").read_text() == VIIRS_SP
     entry = json.loads((tmp_path / "manifest.json").read_text())["files"]["viirs-snpp/2024_Egypt.csv"]
     assert entry["rows"] == 2 and entry["url"] == egypt and len(entry["sha256"]) == 64
@@ -115,25 +130,28 @@ def test_refuses_other_hosts(tmp_path):
             fetch_one(url, tmp_path, "x.csv", Manifest(tmp_path), FakeFirms())
 
 
-def test_availability_and_nrt_plan():
+def test_availability_and_api_plan():
     avail = read_availability(AVAIL.encode())
     assert avail["MODIS_SP"] == (date(2000, 11, 1), date(2026, 6, 30))
-    plan = nrt_plan(avail)
+    plan = api_plan(avail, this_year=2026)
     by = {}
     for product, source, first, days in plan:
         by.setdefault(product, []).append((source, first, days))
         assert 1 <= days <= 5
-    # Starts the day after standard data ends, so NRT never overlaps it…
-    assert by["modis"][0] == ("MODIS_NRT", date(2026, 7, 1), 5)
-    # …or at the start of NRT when the product has no standard data in the list.
-    assert by["viirs-noaa21"][0][1] == date(2026, 6, 1)
+    # This year's standard data first (country files stop at last year), then NRT from the day after.
+    assert by["modis"][0] == ("MODIS_SP", date(2026, 1, 1), 5)
+    assert [c for c in by["modis"] if c[0] == "MODIS_NRT"][0] == ("MODIS_NRT", date(2026, 7, 1), 5)
+    # NOAA-21 has no country files: its standard data starts at its first day.
+    assert by["viirs-noaa21"][0] == ("VIIRS_NOAA21_SP", date(2023, 3, 1), 5)
+    # NOAA-20 has no SP in the list: NRT from NRT's first day.
+    assert by["viirs-noaa20"][0] == ("VIIRS_NOAA20_NRT", date(2026, 6, 1), 5)
     for product, chunks in by.items():
         first, (_, last_start, last_days) = chunks[0][1], chunks[-1]
         covered = sum(d for _, _, d in chunks)
         assert (last_start - first).days + last_days == covered          # no gaps, no overlaps
         assert last_start.toordinal() + last_days - 1 == date(2026, 11, 2).toordinal()
-    assert nrt_plan(avail, ["modis"], until=date(2026, 7, 7)) == [
-        ("modis", "MODIS_NRT", date(2026, 7, 1), 5), ("modis", "MODIS_NRT", date(2026, 7, 6), 2)]
+    assert api_plan(avail, ["modis"], until=date(2026, 1, 7)) == [
+        ("modis", "MODIS_SP", date(2026, 1, 1), 5), ("modis", "MODIS_SP", date(2026, 1, 6), 2)]
 
 
 def test_nrt_download_keeps_the_key_secret(tmp_path):
@@ -142,7 +160,7 @@ def test_nrt_download_keeps_the_key_secret(tmp_path):
     firms = FakeFirms({avail: Response(200, AVAIL.encode()), first: Response(200, VIIRS_NRT.encode())},
                       default=Response(200, b""))  # FIRMS answers an empty body when nothing burned
     logs = []
-    counts = fetch_nrt(KEY, (29, 29, 33, 32), "nile-delta", tmp_path, firms, products=["viirs-noaa20"],
+    counts = fetch_api(KEY, (29, 29, 33, 32), "nile-delta", tmp_path, firms, products=["viirs-noaa20"],
                        until=date(2026, 6, 12), sleep=no_sleep, log=logs.append)
     assert counts["ok"] == 1 and counts["empty"] == 2
     assert (tmp_path / "viirs-noaa20" / "nrt_nile-delta_2026-06-01_5d.csv").exists()
@@ -151,14 +169,24 @@ def test_nrt_download_keeps_the_key_secret(tmp_path):
     assert KEY not in everything and "***" in (tmp_path / "manifest.json").read_text()
 
     with pytest.raises(FetchError, match="FIRMS_MAP_KEY"):
-        fetch_nrt("", None, "world", tmp_path, firms)
+        fetch_api("", None, "world", tmp_path, firms)
+
+
+def test_api_by_country(tmp_path):
+    firms = FakeFirms({fetch.availability_url(KEY): Response(200, AVAIL.encode()),
+                       country_api_url(KEY, "MODIS_SP", "EGY", 5, date(2026, 1, 1)): Response(200, MODIS_COUNTRY.encode())},
+                      default=Response(200, b""))
+    counts = fetch_api(KEY, "EGY", "egypt", tmp_path, firms, products=["modis"], until=date(2026, 1, 10),
+                       sleep=no_sleep, log=lambda _: None)
+    assert counts["ok"] == 1 and (tmp_path / "modis" / "sp_egypt_2026-01-01_5d.csv").exists()
+    assert all("/api/country/csv/" in u for u in firms.calls[1:])
 
 
 def test_bad_key_error_is_redacted(tmp_path):
     firms = FakeFirms({fetch.availability_url(KEY): Response(200, AVAIL.encode())},
                       default=Response(200, b"Invalid MAP_KEY."))
     logs = []
-    counts = fetch_nrt(KEY, None, "world", tmp_path, firms, products=["modis"], until=date(2026, 7, 3),
+    counts = fetch_api(KEY, None, "world", tmp_path, firms, products=["modis"], until=date(2026, 1, 3),
                        sleep=no_sleep, log=logs.append)
     assert counts["failed"] == 1 and KEY not in "\n".join(logs)
 
