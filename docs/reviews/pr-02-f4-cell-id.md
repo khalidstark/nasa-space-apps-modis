@@ -23,4 +23,4 @@ Nov 3, 2026. One automated review pass (13 findings) plus a rounding experiment 
 | `cell_bounds` is lon-first, `cell_center` lat-first | Fixed: `cell_bounds` returns a `Bounds` named tuple (still unpacks as before). |
 | TEAM.md conflict with `main`; F4 listed as Done while in review | Fixed: `main` merged in, F4 listed under In review until merged. |
 | `pipeline/uv.lock` not committed | Skipped: PR #14 (X1) adds it; adding it here would conflict there. |
-| New files in `frontend/` (partner's area) and `contracts/` (shared) | Needs the partner's OK (TEAM.md rules 4 and 5). |
+| New files in `frontend/` (Hamza's area) and `contracts/` (shared) | `frontend/lib/` is fine (Hamza's area, Hamza merged it). The `contracts/` file still needs Khalid's OK (TEAM.md rule 5). |
