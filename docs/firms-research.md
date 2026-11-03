@@ -40,7 +40,7 @@ PER,-6.99466,-76.58813,311.65,1.03,1.02,2025-06-03,236,Terra,MODIS,83,6.1NRT,292
 - `acq_time` is an unpadded number (`1` = 00:01, `236` = 02:36). Our parser already zero-pads.
 - `satellite`: `Terra`, `Aqua`, `N`, `N20`, `N21` (older files also use `1` for NOAA-20).
 - VIIRS `confidence`: `l` / `n` / `h`. MODIS: 0–100.
-- `version`: `6.1NRT` and `2.0NRT` for NRT; standard files say `6.1` (MODIS C6.1) and `2` (VIIRS C2).
+- `version`: `6.1NRT` and `2.0NRT` for NRT; standard VIIRS files say `2` (VIIRS C2). Standard MODIS files say `6.2`, not `6.1`: real 2010 yearly country files for Egypt, Argentina and Chile, checked Nov 3 (`docs/reviews/pr-08-h1-align.md`).
 - Yearly country files (standard processing) have the archive's 15 columns, **with `type`**.
 - Lat/lon have 5 decimals in API output; brightness, scan, track and FRP 2.
 
@@ -56,7 +56,7 @@ MODIS C6.1 from 2000-11-01 · VIIRS S-NPP from 2012-01-20 · NOAA-20 from 2018-0
 
 ## For the contract (1.1)
 
-- firms-input.md §1: the area API has no `type`; the country API adds `country_id`; standard versions are `6.1` and `2`.
+- firms-input.md §1: the area API has no `type`; the country API adds `country_id`; standard versions are `6.2` (MODIS) and `2` (VIIRS).
 - firms-input.md §5: NOAA-21 starts 2023-03-01.
 - api.md / PLAN §7: `/nrt` `days` is 1–5.
 
