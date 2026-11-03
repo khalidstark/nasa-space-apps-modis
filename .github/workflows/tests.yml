@@ -1,13 +1,21 @@
 name: tests
 
-# Every push and every pull request (including PRs stacked on other branches).
+# Every pull request (including PRs stacked on other branches), pushes to main (the deploy
+# waits for these), and by hand. Not every push: a branch with an open PR would run twice,
+# and Actions minutes on a private repo are limited.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
+
+# Tests only read the code.
+permissions:
+  contents: read
 
 jobs:
   pipeline:
