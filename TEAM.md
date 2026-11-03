@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- U6 landing page (globe) + Method page — Khalid, with Khalid's go-ahead
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -65,6 +65,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 22. U1 + U3 + U4 explorer core — PR #22
 23. U2 map, drawing, place search — PR #23
 24. U5 exports, share link, offline fallback — PR #24
+25. U6 landing page + Method page — PR #25
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
