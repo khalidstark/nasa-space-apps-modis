@@ -32,14 +32,14 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 F3
+- Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
 - Phase 2 (Nov 3 → Nov 8): U1 U2 U3 U4
 - Phase 3 (Nov 9 → Nov 12): U5 U6 · I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- F3 frontend skeleton (Next.js app in `frontend/`) — Khalid, with Khalid's go-ahead to start the frontend (partner: take over any U task you want, just say so)
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -62,6 +62,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 18. X5 FIRMS download tool — PR #18
 19. X6 `/nrt` live hotspots — PR #19
 20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+21. F3 frontend skeleton (Next.js) — PR #21
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -85,6 +86,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (20)
+- Did: F3 frontend skeleton, since Khalid asked me to start the frontend. Next.js 16 (App Router) + TypeScript in `frontend/`, with the mockup's fonts and colour tokens in plain CSS, a shared nav and footer, and stub pages for `/`, `/explore`, `/method`. `lib/api.ts` is a typed client: request types are generated from `contracts/openapi.json` (`npm run gen:api`), response types are written from api.md, and errors use the api.md error shape. CI's `grid-ts` job became a `frontend` job: npm ci, API types up to date, lint, typecheck, tests (12), build.
+- Next: U1/U3/U4 explorer core (shared state, burning calendar, stats, hotspot details), then U2 map, U5, U6.
+- Broken / blocked: partner, the frontend is your area; I'm building it because Khalid asked. Take over or rewrite anything.
 
 ### Nov 3 — Khalid (19)
 - Did: X7. `contracts/openapi.json` is generated from the backend (`python -m app.openapi`), and a test fails when it's stale. `contracts/CHANGES-1.1.md` lists every point where the code goes beyond or differs from the 1.0 contracts (21 items, with checkboxes) for us to agree on together. 182 backend tests pass.
