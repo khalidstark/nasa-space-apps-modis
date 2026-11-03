@@ -53,6 +53,24 @@ def test_installs_and_replaces_only_the_products_in_the_bundle(data):
     assert (data / "validation" / "validation.json").exists()
 
 
+def test_a_bundle_with_its_own_cache_keeps_it(data):
+    """Regression: the install used to move cache/ in and then delete it as "missing"."""
+    (data / "cache").mkdir()
+    (data / "cache" / "index.json").write_bytes(b"mock cache")
+    body = _bundle(GOOD | {"cache/index.json": b"real cache", "cache/nile-delta.json": b"{}"})
+    install(URL, hashlib.sha256(body).hexdigest(), data, _transport(body))
+    assert (data / "cache" / "index.json").read_bytes() == b"real cache"
+    assert (data / "cache" / "nile-delta.json").exists()
+
+
+def test_a_bundle_without_a_cache_drops_the_mock_one(data):
+    (data / "cache").mkdir()
+    (data / "cache" / "index.json").write_bytes(b"mock cache")
+    body = _bundle(GOOD)
+    install(URL, hashlib.sha256(body).hexdigest(), data, _transport(body))
+    assert not (data / "cache").exists()
+
+
 def test_same_bundle_is_not_downloaded_twice(data):
     body, seen = _bundle(GOOD), []
     sha = hashlib.sha256(body).hexdigest()

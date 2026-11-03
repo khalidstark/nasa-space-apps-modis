@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X9 Nov 13 runbook + one script for the real-data build, tested end to end on mock — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -67,6 +67,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 24. U5 exports, share link, offline fallback — PR #24
 25. U6 landing page + Method page — PR #25
 26. X8 submission drafts + docs/method.md — PR #26
+27. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -90,6 +91,17 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (26)
+- Did: X9.
+  - **One script:** `scripts/build-data.sh mock|real [--fetch]` does the whole build: fetch, ingest, grid, harmonize, validate, admin, demo cache, `frontend/public/cache/`, and a bundle with its SHA-256. The mock run takes 35 s. The real path was rehearsed on copies of the mock files, and its bundle installs through the backend's bootstrap.
+  - **Runbook:** `docs/runbook.md` covers Nov 13 step by step.
+- Found and fixed two real problems on the way:
+  - **Mixed sources:** a real download mixes standard and NRT files for the same year, and ingest labelled a whole run with one `source`. Running them separately would have overwritten year partitions. Ingest now has `--source auto` (the default for non-mock files), which labels each row `nrt` or `archive` from its FIRMS version string.
+  - **Bootstrap cache:** it moved a real bundle's `cache/` into place and then deleted it as "missing" (from X3). It now checks before moving; there's a regression test, which fails without the fix.
+  - 187 backend + 165 pipeline tests pass.
+- Next: nothing left before Nov 13 that doesn't need Khalid's accounts (I1 deploy) or real data (R1–R6).
+- Broken / blocked: the Mac had only 1.4 GB free at one point. I deleted my own temp files (now ~4 GB free); the disk needs space before the real download.
 
 ### Nov 3 — Khalid (25)
 - Did: X8.
