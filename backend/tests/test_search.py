@@ -62,7 +62,7 @@ def test_request_respects_the_usage_policy(tmp_path):
     assert req.url.host == "nominatim.test"
     assert req.headers["user-agent"] == "almatafi/0.1 (test; ops@example.org)"
     assert dict(req.url.params) == {"q": "Tanta", "format": "jsonv2", "limit": "3", "polygon_geojson": "1",
-                                    "polygon_threshold": "0.001"}
+                                    "polygon_threshold": "0.001", "accept-language": "en"}
 
 
 def test_one_request_per_second():
@@ -179,3 +179,16 @@ def test_slots_are_booked_and_a_long_queue_is_refused():
     with pytest.raises(Exception) as e:
         n.search("b", 1)
     assert e.value.status == 502 and "busy" in e.value.message
+
+
+def test_a_place_across_180_gets_a_crossing_bbox(tmp_path):
+    """Nominatim's own bbox for Fiji is [-180, s, 180, n]; the answer's bbox hugs the parts."""
+    fiji = {"lat": "-17.8", "lon": "178.0", "name": "Fiji", "addresstype": "country", "display_name": "Fiji",
+            "boundingbox": ["-21.9", "-12.3", "-180", "180"],
+            "geojson": {"type": "MultiPolygon", "coordinates": [
+                [[[177.0, -18.5], [179.9, -18.5], [179.9, -16.0], [177.0, -16.0], [177.0, -18.5]]],
+                [[[-180.0, -17.0], [-178.5, -17.0], [-178.5, -16.2], [-180.0, -16.2], [-180.0, -17.0]]]]}}
+    fake = Fake(lambda req: httpx.Response(200, json=[fiji, KAFR]))
+    fj, kafr = _app(tmp_path, fake).get("/api/search", params={"q": "Fiji"}).json()["results"]
+    assert fj["bbox"] == [177.0, -18.5, -178.5, -16.0]  # west > east: crosses 180°
+    assert kafr["bbox"] == [30.4, 31.0, 31.4, 31.6]  # untouched
