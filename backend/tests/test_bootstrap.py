@@ -139,3 +139,25 @@ def test_failures_never_log_the_url_token(monkeypatch, data, capsys):
         main()
     err = capsys.readouterr().err
     assert "SECRET123" not in err and "HTTP 403 from bucket.example.org" in err
+
+
+def test_stages_inside_the_data_folder(data, monkeypatch):
+    """In the image only /app/data is writable (/app belongs to root), so the download and
+    unpacking must happen inside data_dir, not next to it. Root ignores file permissions, so
+    the test watches where the temporary folder goes."""
+    import tempfile
+
+    import app.bootstrap as bootstrap
+
+    made = []
+    real = tempfile.TemporaryDirectory
+
+    def spy(*args, **kwargs):
+        made.append(Path(kwargs["dir"]))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(bootstrap.tempfile, "TemporaryDirectory", spy)
+    body = _bundle(GOOD)
+    assert install(URL, hashlib.sha256(body).hexdigest(), data, _transport(body)) is True
+    assert made == [data]
+    assert sorted(p.name for p in data.iterdir()) == [".bundle_sha256", "clean", "grid", "harmonized", "validation"]
