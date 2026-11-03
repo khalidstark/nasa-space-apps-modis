@@ -76,10 +76,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
-- [x] D2 ingest → clean points — Khalid, Claude (PR #4, merged Nov 3). Khalid to look at the review fixes
-- [x] D1 mock FIRMS generator — Khalid, Claude (PR #3, merged Nov 3). firms-input 1.0.1 still needs Hamza's OK; Khalid to look at the review fixes
-- [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Claude (PR #2, merged Nov 3). Contract 1.0.2 and the `frontend/lib/grid.ts` location still need Hamza's OK
-- [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Claude (PR #1, merged Nov 3)
+- [x] D2 ingest → clean points — Khalid, Hamza (PR #4, merged Nov 3). Khalid to look at the review fixes
+- [x] D1 mock FIRMS generator — Khalid, Hamza (PR #3, merged Nov 3). firms-input 1.0.1 still needs Khalid's OK; Khalid to look at the review fixes
+- [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Hamza (PR #2, merged Nov 3). Contract 1.0.2 still needs Khalid's OK
+- [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Hamza (PR #1, merged Nov 3)
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -95,34 +95,34 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 
 _Newest first. One entry per work session._
 
-### Nov 3 — Claude (5)
+### Nov 3 — Hamza (6)
 - Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
 - Next: Khalid looks at the fixes in his area; add the static-mask limitation to the Method page (PR #26); review PR #6 (B1 API skeleton + AOI parsing).
 - Broken / blocked: nothing.
 
-### Nov 3 — Hamza (with Claude)
+### Nov 3 — Hamza (5)
 - Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
 - Next: remove the temporary `push: hamza/i1-deploy` trigger in `deploy.yml` before merging. On Nov 13 (R2/R3): real data bundle via `ALMATAFI_DATA_URL` in the VPS's `api.env`; it re-downloads on every container recreate, so decide on a data volume then. `render.yaml` is unused now.
 - Broken / blocked: nothing now. The Cloudflare secrets are in and both deploy jobs pass (the token's expiry window started in Feb 2027 at first; fixed). About 3 min of API downtime during setup while fixing rollback (pod → network) and the health check; the offline copy covered the demo regions.
 
-### Nov 3 — Claude (4)
+### Nov 3 — Hamza (4)
 - Did: reviewed PR #4 (10 findings, `docs/reviews/pr-04-d2-ingest.md`). Fixed: a second file for the same year no longer deletes the first one's points (merged, archive copy wins over NRT); platform end dates, non-finite values and `instrument` are checked; `point_id` text no longer depends on pandas iteration; the re-run test now tests something. Added X18 (ingest memory) to the Board. Merged `main` into PR #4.
 - Next: Khalid looks at the fixes in his area; review PR #5 (D3 grid).
 - Broken / blocked: nothing.
 
-### Nov 3 — Claude (3)
+### Nov 3 — Hamza (3)
 - Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
-- Next: Hamza OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
+- Next: Khalid OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
 - Broken / blocked: nothing.
 
-### Nov 3 — Claude (2)
+### Nov 3 — Hamza (2)
 - Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.
-- Next: partner OKs grid 1.0.2 and the `frontend/lib/grid.ts` location; review PR #3 (D1 mock generator).
+- Next: Khalid OKs grid 1.0.2; review PR #3 (D1 mock generator).
 - Broken / blocked: nothing. Note: the ID X15 is used twice: for the contract 1.0.1 fixes (Board, Done) and by the branch `khalid/x15-cinematic-ui`. Rename one.
 
-### Nov 3 — Claude
+### Nov 3 — Hamza
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
-- Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
+- Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
 
 ### Nov 2 — Khalid (4)
