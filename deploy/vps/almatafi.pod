@@ -1,0 +1,11 @@
+# Quadlet pod for the API and its tunnel. Nothing is published: the API is reachable only from
+# inside the pod (by cloudflared), never from the host's network.
+[Unit]
+Description=ALMATAFI pod (API + Cloudflare Tunnel)
+
+[Pod]
+PodName=almatafi
+Network=pasta
+
+[Install]
+WantedBy=default.target
