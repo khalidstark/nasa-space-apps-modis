@@ -271,7 +271,7 @@ export default function MapView({ hotspots, loading }: Props) {
       </div>
     </div>
     <figcaption className="maplegend">
-      <span><i className="dot" />One raw detection from any satellite; bigger means more fire power.</span>
+      <span><i className="dot" />One detection from the satellite picked under the map; bigger means more fire power.</span>
       <span><i className="dash" />Your area.</span>
     </figcaption>
     </figure>

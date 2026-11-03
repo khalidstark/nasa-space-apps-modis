@@ -38,7 +38,6 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X13 backend and pipeline bug fixes — Khalid (Claude), Nov 3
 - X14 harmonization v2 from the literature — Khalid (Claude), Nov 3
 
 ### In review (PR open, merge in this order)
@@ -72,6 +71,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 28. X10 on-demand hotspots outside stored areas — PR #28
 29. X11 frontend fixes from an independent review — PR #29
 30. X12 explorer redesign — PR #30
+31. X13 backend and pipeline bug fixes — PR #31
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -95,6 +95,19 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (30)
+- Did: X13. An independent read-only review of `pipeline/` and `backend/` found 8 real bugs (each reproduced); all fixed with tests.
+  - **Real download (high):** NOAA-20's country files are `viirs-jpss1` on FIRMS, so we would have downloaded no NOAA-20 at all. NOAA-21 and the current year have no country files, so most of 2026 was never fetched. `fetch api --country EGY` now gets this year's standard data, all of NOAA-21 and the NRT tail per country; a country with no file at all fails the run.
+  - **Fake "below normal" (high):** harmonized months that no satellite observed came back as 0. The harmonize build writes `month_origins`; those months are now null, and `/stats` refuses them.
+  - **NRT leaks:** volcano (type 1) and offshore (type 3) cells weren't masked, so they counted as fires in NRT months.
+  - **Hotspot count vs calendar:** the panel said 1,756 hotspots while the calendar said 589, because 5 satellites see the same fires. `/hotspots` has a `platforms` filter and `by_platform` counts; the map now shows the calendar's satellite by default (589 = 589), with the others one click away.
+  - **Raw MODIS doubling:** Terra + Aqua were added, so raw MODIS doubled in July 2002. Raw views now use one satellite per month.
+  - **Smaller ones:** no status with fewer than 3 baseline years; holes across 180° line up with their shell (and drawn shapes wider than 180° keep their shape); live hotspots switch to NRT at each source's own standard end.
+- **S-NPP has stopped:** the FIRMS FAQ says new S-NPP data ceased on Nov 2, 2026. Raw VIIRS uses NOAA-20 after October 2026, live requests skip S-NPP, and X14 handles it in the harmonization.
+- 200 backend, 169 pipeline, 39 frontend tests. Contract notes in `contracts/CHANGES-1.1.md`.
+- Next: X14 harmonization v2.
+- Broken / blocked: the real fetch now needs about 600 API requests per country (roughly 30 minutes for three).
 
 ### Nov 3 — Khalid (29)
 - Did: X12, because Khalid found the explorer hard to use.
