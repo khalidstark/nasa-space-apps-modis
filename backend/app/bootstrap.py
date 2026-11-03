@@ -66,11 +66,12 @@ def install(url: str, sha256: str, data_dir: Path, transport: httpx.BaseTranspor
         if not (staged / REQUIRED).exists():
             raise BundleError(f"bundle has no {REQUIRED}")
 
+        has_cache = (staged / "cache").exists()  # checked before the move below empties staged/
         for name in PRODUCTS:
             if (staged / name).exists():
                 shutil.rmtree(data_dir / name, ignore_errors=True)
                 shutil.move(str(staged / name), data_dir / name)
-        if not (staged / "cache").exists():
+        if not has_cache:
             # The built-in demo cache belongs to the mock data; never serve it next to real data.
             shutil.rmtree(data_dir / "cache", ignore_errors=True)
     marker.write_text(sha256 + "\n")
