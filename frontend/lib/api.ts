@@ -63,6 +63,8 @@ export type HotspotProps = {
 };
 export type Hotspots = GeoJSON.FeatureCollection<GeoJSON.Point, HotspotProps> & {
   total: number; truncated: boolean; source?: "nrt";
+  /** Detections per satellite, before any `platforms` filter (backend X13). */
+  by_platform?: Record<string, number>;
   /** Fetched live from the FIRMS area API: the area has no stored points (backend X10). */
   on_demand?: boolean;
   meta: Meta;

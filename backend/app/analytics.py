@@ -14,9 +14,13 @@ def r1(x: float | None) -> float | None:
     return None if x is None else round(float(x), 1)
 
 
-def status_for(z: float | None, value: float, mean: float | None) -> str | None:
-    """api.md §1.2. With no spread (sd = 0) the value is compared with the mean directly."""
-    if mean is None:
+MIN_BASELINE_YEARS = 3  # fewer past years than this can't say what "normal" is
+
+
+def status_for(z: float | None, value: float, mean: float | None, n: int | None = None) -> str | None:
+    """api.md §1.2. With no spread (sd = 0) the value is compared with the mean directly.
+    With fewer than MIN_BASELINE_YEARS baseline years there is no status at all."""
+    if mean is None or (n is not None and n < MIN_BASELINE_YEARS):
         return None
     if z is None:
         return "normal" if value == mean else ("unusual_high" if value > mean else "below_normal")
@@ -50,7 +54,7 @@ def compare(value: float, baseline: list[tuple[int, float]]) -> dict:
         "rank": 1 + sum(v > value for v in vals),
         "z": r1(z),
         "ratio_to_median": r1(value / median) if median else None,
-        "status": status_for(z, value, mean),
+        "status": status_for(z, value, mean, n),
     }
 
 

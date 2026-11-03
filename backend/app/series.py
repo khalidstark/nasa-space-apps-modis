@@ -7,6 +7,7 @@ or in the future); `0` = observed, nothing detected.
 from __future__ import annotations
 
 import calendar
+import json
 import logging
 from dataclasses import dataclass, field
 from datetime import date
@@ -18,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from almatafi.grid import keep_filter
+from almatafi.platforms import PLATFORMS
 
 from app.data import DataStore
 from app.errors import ApiError
@@ -26,15 +28,18 @@ log = logging.getLogger(__name__)
 
 YM = tuple[int, int]
 
-VIEW_PLATFORMS = {"modis": ("Terra", "Aqua"), "viirs": ("SNPP",)}
 VIIRS_FIRST = (2012, 2)  # api.md §1.2: raw VIIRS is null before 2012-02
+AQUA_FIRST = (2002, 7)
+_end = PLATFORMS["SNPP"].end
+# S-NPP's last full month; NOAA-20 stands in for raw VIIRS after it.
+SNPP_LAST: YM = (9999, 12) if _end is None else ((_end.year, _end.month - 1) if _end.month > 1 else (_end.year - 1, 12))
 UNITS = {
     ("harmonized", "detections"): "VIIRS-equivalent detections per month",
     ("harmonized", "fire_days"): "VIIRS-equivalent fire days per month",
-    ("modis", "detections"): "MODIS detections per month (Terra + Aqua)",
-    ("modis", "fire_days"): "MODIS fire days per month (Terra + Aqua)",
-    ("viirs", "detections"): "VIIRS S-NPP detections per month",
-    ("viirs", "fire_days"): "VIIRS S-NPP fire days per month",
+    ("modis", "detections"): "MODIS detections per month (Aqua; Terra before July 2002)",
+    ("modis", "fire_days"): "MODIS fire days per month (Aqua; Terra before July 2002)",
+    ("viirs", "detections"): "VIIRS detections per month (S-NPP; NOAA-20 after S-NPP ended)",
+    ("viirs", "fire_days"): "VIIRS fire days per month (S-NPP; NOAA-20 after S-NPP ended)",
 }
 
 
@@ -64,12 +69,19 @@ def era_origin(ym: YM) -> str:
 
 
 def reference_platform(view: str, ym: YM) -> str:
-    """The platform whose days and points stand for this view in this month."""
+    """The one platform that stands for a view in a month. Raw views use one platform per
+    month, so Terra and Aqua (or two VIIRS satellites) never add up to a fake doubling."""
+    if view == "modis" or (view == "harmonized" and ym < VIIRS_FIRST):
+        return "Aqua" if ym >= AQUA_FIRST else "Terra"
+    return "SNPP" if ym <= SNPP_LAST else "NOAA20"
+
+
+def _platform_sql(view: str) -> str:
+    """reference_platform as SQL over `year` and `month`."""
+    ym = "(year * 12 + month - 1)"
     if view == "modis":
-        return "Aqua" if ym >= (2002, 7) else "Terra"
-    if view == "viirs" or ym >= VIIRS_FIRST:
-        return "SNPP"
-    return "Aqua" if ym >= (2002, 7) else "Terra"
+        return f"CASE WHEN {ym} >= {ym_index(AQUA_FIRST)} THEN 'Aqua' ELSE 'Terra' END"
+    return f"CASE WHEN {ym} <= {ym_index(SNPP_LAST)} THEN 'SNPP' ELSE 'NOAA20' END"
 
 
 @dataclass
@@ -113,6 +125,9 @@ class Reader:
             lo, hi = self.con.execute(f"SELECT MIN(year * 12 + month - 1), MAX(year * 12 + month - 1) "
                                   f"FROM read_parquet('{path}')").fetchone()
             covered = (ym_from_index(lo), ym_from_index(hi))
+        # Which platform stood for each month (null = nobody observed it), written by the
+        # harmonize build. Older files don't have it; then every covered month counts.
+        origins = json.loads(meta[b"month_origins"]) if b"month_origins" in meta else None
         rows = self.con.execute(f"""
             SELECT year, month, origin, SUM({col}) AS v
             FROM read_parquet('{path}') JOIN aoi_cells USING (cell_id)
@@ -126,9 +141,10 @@ class Reader:
                 best[(y, m)] = (v, origin)
         out = Monthly({}, {})
         for ym in wanted:
-            if covered[0] <= ym <= covered[1] and ym <= self.current:
+            known = origins.get(f"{ym[0]}-{ym[1]:02d}") if origins is not None else "?"
+            if covered[0] <= ym <= covered[1] and ym <= self.current and known is not None:
                 out.values[ym] = sums.get(ym, 0.0)
-                out.origin[ym] = best[ym][1] if ym in best else era_origin(ym)
+                out.origin[ym] = known if known != "?" else (best[ym][1] if ym in best else era_origin(ym))
             else:
                 out.values[ym], out.origin[ym] = None, None
         return out
@@ -136,21 +152,21 @@ class Reader:
     def _raw(self, view: str, metric: str, wanted: list[YM]) -> Monthly:
         grid = self._need(self.data.grid, "Grid data", "grid")
         cov = self._need(self.data.coverage, "Coverage data", "coverage")
-        plats = ", ".join(f"'{p}'" for p in VIEW_PLATFORMS[view])
+        plat = _platform_sql(view)
         if metric == "detections":
             sql = f"""SELECT year, month, SUM(detections) FROM read_parquet('{grid}') JOIN aoi_cells USING (cell_id)
-                      WHERE platform IN ({plats}) GROUP BY ALL"""
+                      WHERE platform = {plat} GROUP BY ALL"""
         else:
-            # Fire days can't be added across platforms (the same day would count twice), so
-            # each cell takes its best platform/pass: a lower bound on distinct fire days.
+            # Fire days can't be added across passes (the same day would count twice), so
+            # each cell takes its best pass: a lower bound on distinct fire days.
             sql = f"""SELECT year, month, SUM(fd) FROM (
                         SELECT cell_id, year, month, MAX(fire_days) AS fd
                         FROM read_parquet('{grid}') JOIN aoi_cells USING (cell_id)
-                        WHERE platform IN ({plats}) GROUP BY ALL) GROUP BY ALL"""
+                        WHERE platform = {plat} GROUP BY ALL) GROUP BY ALL"""
         sums = {(y, m): float(v) for y, m, v in self.con.sql(sql).fetchall()}
         observed = {(y, m) for y, m in self.con.sql(
             f"SELECT DISTINCT year, month FROM read_parquet('{cov}') "
-            f"WHERE platform IN ({plats}) AND observed_days > 0").fetchall()}
+            f"WHERE platform = {plat} AND observed_days > 0").fetchall()}
         out = Monthly({})
         for ym in wanted:
             ok = ym in observed and ym <= self.current and (view != "viirs" or ym >= VIIRS_FIRST)
@@ -167,11 +183,11 @@ class Reader:
             sql = f"""SELECT cell_id, year, month, {col} AS value FROM read_parquet('{self.data.harmonized.as_posix()}')
                       JOIN aoi_cells USING (cell_id) WHERE year * 12 + month - 1 BETWEEN {lo} AND {hi}"""
         else:
-            plats = ", ".join(f"'{p}'" for p in VIEW_PLATFORMS[view])
             agg = "SUM(detections)" if metric == "detections" else "MAX(fire_days)"
             sql = f"""SELECT cell_id, year, month, {agg} AS value FROM read_parquet('{self.data.grid.as_posix()}')
                       JOIN aoi_cells USING (cell_id)
-                      WHERE platform IN ({plats}) AND year * 12 + month - 1 BETWEEN {lo} AND {hi} GROUP BY ALL"""
+                      WHERE platform = {_platform_sql(view)} AND year * 12 + month - 1 BETWEEN {lo} AND {hi}
+                      GROUP BY ALL"""
         df = self.con.sql(sql).df()
         keep = set(observed)
         df = df[np.array([(y, m) in keep for y, m in zip(df["year"], df["month"])], dtype=bool)]

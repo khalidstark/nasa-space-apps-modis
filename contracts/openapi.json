@@ -303,6 +303,28 @@
             "title": "Limit",
             "type": "integer"
           },
+          "platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "Terra",
+                    "Aqua",
+                    "SNPP",
+                    "NOAA20",
+                    "NOAA21"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platforms"
+          },
           "sensors": {
             "default": [
               "MODIS",

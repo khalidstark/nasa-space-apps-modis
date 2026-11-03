@@ -13,10 +13,11 @@ scripts/build-data.sh mock
    ```
    FIRMS_MAP_KEY=... scripts/build-data.sh real --fetch
    ```
-   - The yearly country files for Egypt, Argentina and Chile, all years (standard processing, no key needed).
-   - The newest ~4 months as NRT for the two demo areas (needs the key).
+   - The yearly country files for Egypt, Argentina and Chile, 2000 to last year (standard processing, no key needed). NOAA-20's files are called `viirs-jpss1` on FIRMS.
+   - Through the API, per country (needs the key): this year's standard data, all of NOAA-21 (it has no country files), then the NRT tail. About 600 requests per country, so roughly 30 minutes for three.
+   - S-NPP stopped on Nov 2, 2026; NOAA-20 and NOAA-21 carry the record after that.
    - Then ingest, grid, harmonize, validate, admin boundaries, the demo cache, `frontend/public/cache/`, and a bundle in `dist/` with its SHA-256.
-   - Other countries: `COUNTRIES=Egypt,Sudan scripts/build-data.sh real --fetch`. Use FIRMS spellings, with underscores for spaces (`United_States`).
+   - Other countries: `COUNTRIES=Egypt,Sudan API_COUNTRIES=EGY,SDN scripts/build-data.sh real --fetch`. Country files use FIRMS spellings, with underscores for spaces (`United_States`); the API uses ISO3 codes.
 3. **Check the result:**
    - `data/reports/ingest_*.json`: dropped rows should be few.
    - `data/validation/validation.md`: R² and the 2012 break test.
@@ -32,7 +33,7 @@ scripts/build-data.sh mock
 
 | Problem | What to do |
 |---|---|
-| A country file is `missing` | FIRMS has no file for that year, or the name is spelled differently |
+| A country file is `missing` | FIRMS has no file for that year (few fires). If every year is missing, the run fails: the name is spelled differently |
 | A file is `failed` | Rerun; finished files are skipped (`data/raw/firms/manifest.json`) |
 | NRT says FIRMS_MAP_KEY is not set | Export the key, then rerun with `--fetch` |
 | Harmonize finds too little overlap | It falls back to larger strata by itself; check `strata.fallback_used` in validation.json |

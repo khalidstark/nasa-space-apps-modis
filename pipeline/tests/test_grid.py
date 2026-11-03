@@ -82,6 +82,20 @@ def test_static_mask(tmp_path, months, masked):
         assert r["points"]["static_mask"] == 1
 
 
+@pytest.mark.parametrize("ftype", ["1", "3"])
+def test_volcano_and_offshore_cells_are_masked_for_nrt(tmp_path, ftype):
+    """Type 1 and 3 cells must be masked too, or their NRT rows (no `type`) count as fires."""
+    flagged = [_m(f"2025-{m:02d}-15", type=ftype) for m in (3, 4)]
+    nrt = [_m("2026-07-01", type="", version="6.1NRT"), _m("2026-07-02", type="", version="6.1NRT")]
+    g, _, mask, _ = _build(tmp_path, flagged + nrt)
+    assert CELL in set(mask["cell_id"])
+    assert g.empty
+    one_month = [_m("2025-03-15", type=ftype)]  # a single month is not enough
+    (tmp_path / "b").mkdir()
+    g, _, mask, _ = _build(tmp_path / "b", one_month + nrt)
+    assert CELL not in set(mask["cell_id"]) and g["detections"].sum() == 2
+
+
 def test_coverage_counts_any_detection(tmp_path):
     rows = [_m("2024-10-01", confidence="5"), _m("2024-10-02", type="2"), _m("2024-10-02", "1200"),
             _m("2024-10-03", satellite="Terra")]

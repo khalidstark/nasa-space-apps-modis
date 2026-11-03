@@ -59,3 +59,19 @@ export function validShape(g: unknown): Shape | null {
       coordinates.every(poly)) return g as Shape;
   return null;
 }
+
+/** Adds vertices so no edge spans more than `maxStep` degrees of longitude. The backend reads
+ *  an edge longer than 180° as crossing the 180° line, so a box drawn wider than that would
+ *  otherwise come back as its mirror image. */
+export function densify(ring: [number, number][], maxStep = 90): [number, number][] {
+  const out: [number, number][] = [];
+  ring.forEach(([x, y], i) => {
+    if (i > 0) {
+      const [px, py] = ring[i - 1];
+      const n = Math.ceil(Math.abs(x - px) / maxStep);
+      for (let k = 1; k < n; k++) out.push([px + ((x - px) * k) / n, py + ((y - py) * k) / n]);
+    }
+    out.push([x, y]);
+  });
+  return out;
+}

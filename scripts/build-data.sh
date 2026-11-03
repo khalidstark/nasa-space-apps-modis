@@ -3,12 +3,12 @@
 #
 #   scripts/build-data.sh mock          # rehearsal on the mock data (no network)
 #   scripts/build-data.sh real          # from data/raw/firms/ (already downloaded)
-#   scripts/build-data.sh real --fetch  # download first (FIRMS_MAP_KEY for the NRT tail)
+#   scripts/build-data.sh real --fetch  # download first (FIRMS_MAP_KEY for this year, NOAA-21, NRT)
 #
 # Runbook: docs/runbook.md. Output: data/{clean,grid,harmonized,validation,cache},
 # frontend/public/cache/, and dist/almatafi-data.tar.gz with its SHA-256 for the backend's
 # ALMATAFI_DATA_URL / ALMATAFI_DATA_SHA256 (backend/app/bootstrap.py).
-# Options (env): DATA_DIR, DIST_DIR, COUNTRIES, YEARS, SKIP_ADMIN=1, FRONTEND_CACHE=0.
+# Options (env): DATA_DIR, DIST_DIR, COUNTRIES, API_COUNTRIES, YEARS, SKIP_ADMIN=1, FRONTEND_CACHE=0.
 set -euo pipefail
 
 MODE=${1:-}
@@ -16,10 +16,11 @@ FETCH=${2:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DATA=${DATA_DIR:-$ROOT/data}          # DATA_DIR=… builds somewhere else (rehearsals)
 DIST=${DIST_DIR:-$ROOT/dist}
-# Demo regions for the NRT tail (west,south,east,north); see backend/app/regions.py.
-NRT_AREAS=("nile-delta:29.9,30.0,32.3,31.6" "rio-negro:-71.8,-41.8,-68.0,-39.5")
+# Country files (FIRMS spellings) cover past years; the API (ISO3 codes, same countries) covers
+# this year, all of NOAA-21 and the NRT tail.
 COUNTRIES=${COUNTRIES:-Egypt,Argentina,Chile}
-YEARS=${YEARS:-2000-$(date -u +%Y)}
+API_COUNTRIES=${API_COUNTRIES:-EGY,ARG,CHL}
+YEARS=${YEARS:-2000-$(( $(date -u +%Y) - 1 ))}
 
 case "$MODE" in mock|real) ;; *) echo "usage: $0 mock|real [--fetch]" >&2; exit 2 ;; esac
 
@@ -43,12 +44,12 @@ else
     step "FIRMS yearly country files ($COUNTRIES, $YEARS) → $RAW"
     py pipeline -m almatafi.fetch --out "$RAW" countries --countries "$COUNTRIES" --years "$YEARS"
     if [ -n "${FIRMS_MAP_KEY:-}" ]; then
-      for a in "${NRT_AREAS[@]}"; do
-        step "NRT tail for ${a%%:*}"
-        py pipeline -m almatafi.fetch --out "$RAW" nrt --name "${a%%:*}" --bbox "${a#*:}"
+      for c in ${API_COUNTRIES//,/ }; do
+        step "FIRMS API for $c: this year, NOAA-21, NRT tail"
+        py pipeline -m almatafi.fetch --out "$RAW" api --country "$c" --name "$(echo "$c" | tr 'A-Z' 'a-z')"
       done
     else
-      echo "FIRMS_MAP_KEY not set: skipping the NRT tail (the newest ~4 months)." >&2
+      echo "FIRMS_MAP_KEY not set: skipping this year, NOAA-21 and the NRT tail." >&2
     fi
   fi
   shopt -s nullglob

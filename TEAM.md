@@ -42,21 +42,21 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before the demo** (from the PR #24 review, frontend, Hamza's area): X23 share links with a searched place's outline can be too long to open: the outline goes in the URL as base64 JSON (search keeps up to 2,000 vertices) and Cloudflare refuses URLs over 32 KB (414). 1,000 vertices make 32 KB, Chukotka's 1,759 make 57 KB. Encode shapes compactly (polyline algorithm, 5 decimals: ~12 KB for 2,000 vertices) or put the place search in the link. Also, `b64url` spreads every byte as an argument (`String.fromCharCode(...bytes)`), close to Safari's ~65k limit for a 2,000-vertex shape (PR #29 review). Details: `docs/reviews/pr-24-u5-share.md`
 - X24 on-demand hotspots (from the PR #28 review, backend, Khalid's area): FIRMS is asked only when the stored points come back empty, so an area partly inside the stored coverage gets only that part's hotspots (silently), and a stored area's quiet month asks FIRMS for nothing. The demo regions are fine; an area across Egypt's or Chile's border isn't. Decide by what the stored points cover (the build's countries or bboxes) and fetch the rest. Details: `docs/reviews/pr-28-x10-on-demand.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (in `CHANGES-1.1.md`; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#30 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: in `docs/method.md` since the PR #26 review; add both to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
+- **Open from the PR #1–#31 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: in `docs/method.md` since the PR #26 review; add both to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. X12 explorer redesign — PR #30
-2. X13 backend and pipeline bug fixes — PR #31
-3. X14 harmonization v2 from the literature — PR #32
-4. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. X13 backend and pipeline bug fixes — PR #31
+2. X14 harmonization v2 from the literature — PR #32
+3. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X12 explorer redesign — Khalid, Hamza (PR #30, merged Nov 3)
 - [x] X11 frontend fixes from an independent review — Khalid, Hamza (PR #29, merged Nov 3)
 - [x] X10 on-demand hotspots outside stored areas — Khalid, Hamza (PR #28, merged Nov 3)
 - [x] X9 Nov 13 runbook + build script — Khalid, Hamza (PR #27, merged Nov 3)
@@ -100,6 +100,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (32)
+- Did: reviewed PR #31 (`docs/reviews/pr-31-x13-bug-fixes.md`). No code fixes here. Found: after S-NPP's end (Nov 2), the harmonized record uses NOAA-20 only when it observed ≥ 90% of a month. In a quiet regional build (X21), November 2026 would stand on S-NPP's 2 days, and later months on converted Aqua (simulated with the tip's `align`). The fix goes in PR #32, where `align.py` changes. Merged `main` into PR #31.
+- Next: review PR #32 (X14 harmonization v2) with that fix, the July 2002 check (X22) and the NOAA-filled rows' model.
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (31)
 - Did: reviewed PR #30 (`docs/reviews/pr-30-x12-explorer-redesign.md`). Fixed: the verdict called a month "normal" when `/stats` had no status, which from X13 on means too few past years to judge; it now says so. In headless Chromium the redesigned explorer matches `/stats` and fits a 390 px phone. Merged `main` into PR #30.
@@ -260,6 +265,19 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 3 — Khalid (30)
+- Did: X13. An independent read-only review of `pipeline/` and `backend/` found 8 real bugs (each reproduced); all fixed with tests.
+  - **Real download (high):** NOAA-20's country files are `viirs-jpss1` on FIRMS, so we would have downloaded no NOAA-20 at all. NOAA-21 and the current year have no country files, so most of 2026 was never fetched. `fetch api --country EGY` now gets this year's standard data, all of NOAA-21 and the NRT tail per country; a country with no file at all fails the run.
+  - **Fake "below normal" (high):** harmonized months that no satellite observed came back as 0. The harmonize build writes `month_origins`; those months are now null, and `/stats` refuses them.
+  - **NRT leaks:** volcano (type 1) and offshore (type 3) cells weren't masked, so they counted as fires in NRT months.
+  - **Hotspot count vs calendar:** the panel said 1,756 hotspots while the calendar said 589, because 5 satellites see the same fires. `/hotspots` has a `platforms` filter and `by_platform` counts; the map now shows the calendar's satellite by default (589 = 589), with the others one click away.
+  - **Raw MODIS doubling:** Terra + Aqua were added, so raw MODIS doubled in July 2002. Raw views now use one satellite per month.
+  - **Smaller ones:** no status with fewer than 3 baseline years; holes across 180° line up with their shell (and drawn shapes wider than 180° keep their shape); live hotspots switch to NRT at each source's own standard end.
+- **S-NPP has stopped:** the FIRMS FAQ says new S-NPP data ceased on Nov 2, 2026. Raw VIIRS uses NOAA-20 after October 2026, live requests skip S-NPP, and X14 handles it in the harmonization.
+- 200 backend, 169 pipeline, 39 frontend tests. Contract notes in `contracts/CHANGES-1.1.md`.
+- Next: X14 harmonization v2.
+- Broken / blocked: the real fetch now needs about 600 API requests per country (roughly 30 minutes for three).
 
 ### Nov 3 — Khalid (29)
 - Did: X12, because Khalid found the explorer hard to use.

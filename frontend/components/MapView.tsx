@@ -12,7 +12,7 @@ import { TerraDraw, TerraDrawPolygonMode, TerraDrawRectangleMode, TerraDrawRende
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import type { Hotspots } from "@/lib/api";
 import { monthLabel } from "@/lib/format";
-import { shapeBounds, type Shape } from "@/lib/geo";
+import { densify, shapeBounds, type Shape } from "@/lib/geo";
 import { useSelection } from "@/lib/store";
 
 const GIBS = "gibs://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
@@ -185,7 +185,8 @@ export default function MapView({ hotspots, loading }: Props) {
     const onFinish = (id: string | number) => {
       const f = td.getSnapshotFeature(id);
       if (f && f.geometry.type === "Polygon") {
-        const geometry = { type: "Polygon", coordinates: f.geometry.coordinates } as GeoJSON.Polygon;
+        const rings = (f.geometry.coordinates as [number, number][][]).map((r) => densify(r));
+        const geometry: GeoJSON.Polygon = { type: "Polygon", coordinates: rings };
         setAoi({ type: "polygon", geometry: geometry as unknown as Record<string, unknown> },
                tool === "rectangle" ? "Drawn box" : "Drawn area", { shape: geometry });
       }
@@ -270,7 +271,7 @@ export default function MapView({ hotspots, loading }: Props) {
       </div>
     </div>
     <figcaption className="maplegend">
-      <span><i className="dot" />One raw detection from any satellite; bigger means more fire power.</span>
+      <span><i className="dot" />One detection from the satellite picked under the map; bigger means more fire power.</span>
       <span><i className="dash" />Your area.</span>
     </figcaption>
     </figure>
