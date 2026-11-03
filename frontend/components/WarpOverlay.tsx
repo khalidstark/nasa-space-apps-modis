@@ -38,10 +38,12 @@ export default function WarpOverlay() {
       setOn(true);
       document.documentElement.classList.add("warping");
       window.setTimeout(() => {
+        // warp-covered: the smoke is opaque now, so the scenes underneath may stop drawing.
         s.phase = "hold";
+        document.documentElement.classList.add("warp-covered");
         router.push(href);
         // Same pathname (only the query changes): clear right away.
-        if (href.split("?")[0] === window.location.pathname) { s.phase = "out"; s.t0 = performance.now(); }
+        if (href.split("?")[0] === window.location.pathname) { s.phase = "out"; s.t0 = performance.now(); document.documentElement.classList.remove("warp-covered"); }
       }, IN_MS);
     };
     window.addEventListener(WARP_EVENT, start);
@@ -53,20 +55,26 @@ export default function WarpOverlay() {
     const s = state.current;
     if (s.phase === "hold") {
       window.scrollTo(0, 0);
-      requestAnimationFrame(() => { s.phase = "out"; s.t0 = performance.now(); });
+      requestAnimationFrame(() => { s.phase = "out"; s.t0 = performance.now(); document.documentElement.classList.remove("warp-covered"); });
     }
   }, [pathname]);
 
   useEffect(() => {
     if (!on) return;
     const c = canvas.current!, ctx = c.getContext("2d")!;
-    let raf = 0;
+    let raf = 0, W = 0, H = 0;
+    // Sized on start and resize, not per frame (innerWidth can force a layout of the page that is
+    // changing underneath); no more pixels than the 1600×900 smoke frames show under cover.
+    const size = () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      const d = Math.min(window.devicePixelRatio || 1, 1.5, Math.max(1, Math.min(1600 / w, 900 / h)));
+      W = c.width = Math.round(w * d); H = c.height = Math.round(h * d);
+    };
+    size();
+    window.addEventListener("resize", size);
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
       const s = state.current;
-      const d = Math.min(window.devicePixelRatio || 1, 1.5);
-      const W = Math.round(window.innerWidth * d), H = Math.round(window.innerHeight * d);
-      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       ctx.clearRect(0, 0, W, H);
       const k = (now - s.t0) / (s.phase === "out" ? OUT_MS : IN_MS);
       let cover = 1, t = 1, scale = 1;
@@ -87,7 +95,7 @@ export default function WarpOverlay() {
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     };
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", size); };
   }, [on]);
 
   return <canvas ref={canvas} className="warp" aria-hidden="true" style={{ display: on ? "block" : "none" }} />;

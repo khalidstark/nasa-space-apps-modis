@@ -14,13 +14,29 @@ export default function Nav({ current }: { current?: "explore" | "method" }) {
   const [solid, setSolid] = useState(false);
 
   useEffect(() => {
+    // Tone: is a .light section under the nav's bottom edge? An observer on a 1 px strip there
+    // answers only when it changes, instead of a hit test (forced style + layout) every scroll frame.
+    const lights = new Set<Element>();
+    let io: IntersectionObserver | undefined;
+    const watch = () => {
+      io?.disconnect(); lights.clear();
+      const h = ref.current?.offsetHeight ?? 72;
+      io = new IntersectionObserver((es) => {
+        es.forEach((e) => { if (e.isIntersecting) lights.add(e.target); else lights.delete(e.target); });
+        setTone(lights.size ? "light" : "dark");
+      }, { rootMargin: `-${h + 2}px 0px -${Math.max(0, window.innerHeight - h - 3)}px 0px` });
+      document.querySelectorAll(".light").forEach((el) => io!.observe(el));
+    };
+    watch();
+    window.addEventListener("resize", watch);
+    // The nav can change height without a window resize (web fonts arriving, links wrapping).
+    const ro = new ResizeObserver(watch);
+    if (ref.current) ro.observe(ref.current);
+
     let lastY = window.scrollY, raf = 0;
     const check = () => {
       raf = 0;
       const y = window.scrollY;
-      const h = ref.current?.offsetHeight ?? 72;
-      const under = document.elementsFromPoint(window.innerWidth / 2, h + 2).find((el) => !ref.current?.contains(el));
-      setTone(under?.closest(".light") ? "light" : "dark");
       setSolid(y > 40);
       setTucked(y > 320 && y > lastY + 2);
       if (y < lastY - 2) setTucked(false);
@@ -29,7 +45,7 @@ export default function Nav({ current }: { current?: "explore" | "method" }) {
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
     check();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", watch); ro.disconnect(); io?.disconnect(); cancelAnimationFrame(raf); };
   }, []);
 
   return (

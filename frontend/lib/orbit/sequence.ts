@@ -7,19 +7,19 @@ export function frameUrls(dir: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${dir}/${String(i + 1).padStart(3, "0")}.webp`);
 }
 
-/** Loads the first frame now and the rest in order, a few at a time. */
-export function loadSequence(urls: string[], onFirst?: () => void): Sequence {
+/** Loads the first frame now and the rest in order, a few at a time; onLoad runs as each frame is ready. */
+export function loadSequence(urls: string[], onLoad?: (i: number) => void): Sequence {
   const seq: Sequence = { frames: [], loaded: urls.map(() => false) };
   let next = 0;
   const pump = () => {
     if (next >= urls.length) return;
     const i = next++;
     const img = new Image();
-    img.decoding = "async";
-    img.onload = () => { seq.loaded[i] = true; if (i === 0) onFirst?.(); pump(); };
-    img.onerror = () => pump();
     img.src = urls[i];
     seq.frames[i] = img;
+    // A frame counts only once decoded: an image outside the DOM otherwise decodes on its
+    // first drawImage, which froze the film for 200–300 ms on the first pass.
+    img.decode().then(() => { seq.loaded[i] = true; onLoad?.(i); }, () => {}).then(pump);
   };
   pump();
   // After the first frame, three loaders run side by side.

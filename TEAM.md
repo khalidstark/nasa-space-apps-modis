@@ -46,7 +46,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X25 animation jank and load freezes (landing globe, film, transitions, explorer entrance) — Hamza (with Claude), branch `hamza/x25-animation-jank`
+- X25 animation jank and load freezes (landing globe, film, transitions, explorer entrance) — Hamza (with Claude), branch `hamza/x25-animation-jank`: fixes pushed, PR next
 
 ### In review (PR open, merge in this order)
 - (nothing)
@@ -102,6 +102,18 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (with Claude) (3)
+- Did: X25, a performance pass on the animations. Profiled a production build (in-app browser for frame timing, headless Chrome on the M2's GPU for causes). Scrolling was already a steady 60 fps; the jank was one-off freezes. Fixed, by area:
+  - **Globe** (`lib/orbit/scene.ts`): Earth maps decode off the main thread (ImageBitmap) and upload before the reveal; every shader program, including the swath fans, fires and satellite models that start hidden, is compiled before the globe shows. The first frame went from ~450 ms to nothing long, and the first-scroll freeze (up to 589 ms, when the swath first appeared) is gone. No per-frame layout reads or allocations.
+  - **Scroll stage** (`useOrbitStage.ts`, `story.css`): no animated blur on the glass chapters (they also blur the canvas behind them); the loop does nothing when the scroll hasn't changed; reads before writes; the scene sleeps while the transition's smoke fully covers the page; the grain pauses when unseen.
+  - **Film and transition** (`sequence.ts`, `OrbitStory.tsx`, `WarpOverlay.tsx`, `globals.css`): film frames are decoded before use (the 200–300 ms freezes at the film's start and end on a first visit); the film redraws as frames arrive; canvases sized to the 1600×900 frames, not 2× the screen; no full-page blur during page changes.
+  - **Explorer** (`MapView.tsx`, `explorer-x15.css`): MapLibre is created after the smoke clears and the entrance animation ends (its ~0.5 s shader compile and ~0.75 s first frames used to land in that animation; the 274 ms "JSON" task was the map's construction); the entrance has no blur. Load now shows no long frames.
+  - **Reveals, videos, nav** (`SmoothScroll.tsx`, `Nav.tsx`): reveals are opacity + lift only; the case films play only near the screen; the nav finds its tone with an IntersectionObserver instead of a hit test on every scroll frame.
+  - An independent review of the diff found 4 issues, all fixed: the globe froze under thin smoke and the arriving page stayed blank until the smoke cleared (now asleep only while the smoke is opaque), a failed wait could keep the map away (now capped at 4 s), the nav strip didn't follow nav height changes, and maps arriving after dispose weren't released.
+  - Visuals checked against the live site at the same story points (hero, Aqua, Delta, dive, explorer): identical. 45 frontend tests, lint, typecheck and build pass.
+- Next: review the PR. Check on a phone and in Safari (they take the same new paths, untested there).
+- Broken / blocked: one ~290 ms task remains at load on screens ≥1100 px: uploading the 8K day map to the GPU, while the globe is still hidden. Using the 4K map everywhere would remove it, at some sharpness on big screens.
 
 ### Nov 3 — Hamza (with Claude) (2)
 - Did: checked the first deploy from `main` after PR #34 merged. `tests` then `deploy` passed on the merge commit (5bf6068): frontend on Cloudflare, API image on GHCR. The VPS swapped it in at 16:15 UTC (11 min after the merge) and runs exactly `:sha-5bf6068`, healthy. Live browser check 18/18 (landing, Method, explorer on Río Negro Jul 2026 = 231 via the live API, the four exports, share links, offline copy, 404). The temporary branch trigger was already removed in the PR #34 review. I1 moved to Done.
