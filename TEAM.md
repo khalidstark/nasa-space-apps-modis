@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- U2 map (MapLibre + NASA GIBS, hotspot dots, Terra Draw, place search) — Khalid, with Khalid's go-ahead
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -63,6 +63,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
 21. F3 frontend skeleton (Next.js) — PR #21
 22. U1 + U3 + U4 explorer core — PR #22
+23. U2 map, drawing, place search — PR #23
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -86,6 +87,20 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (22)
+- Did: U2.
+  - **Map:** MapLibre with NASA GIBS Blue Marble imagery and GIBS place labels (no key), over a CARTO dark basemap that shows wherever a GIBS tile is slow.
+  - **Hotspots and area:** the selected month's hotspots are sized and coloured by FRP; click one for its details. The area's outline is drawn and the map opens on it.
+  - **Drawing:** Terra Draw polygon and box tools; a finished drawing becomes the AOI.
+  - **Place search:** through `/api/search`. A place with an outline becomes a polygon AOI, a point becomes a 25 km circle.
+  - **Checked live:** Río Negro Jul 2026 shows 231 detections, unusual_high, z +14.1.
+- Fixes found while testing:
+  - MapLibre's web worker didn't load under Turbopack; it's now served from `public/` and copied before dev/build.
+  - GIBS answers 500 for empty label tiles and sometimes for imagery under load. Tiles now go through a small loader: at most 4 fetches at a time, with retries and a transparent fallback.
+  - The map opens straight on the area, so no tiles are thrown away by a zoom animation.
+- Next: U5 (exports, share URL, offline fallback), then U6 (landing + method).
+- Broken / blocked: headless Chrome's software WebGL doesn't draw raster tiles reliably; screenshots need `--use-angle=metal`. In a normal browser it's fine.
 
 ### Nov 3 — Khalid (21)
 - Did: U1 + U3 + U4 (explorer core), on the real API with mock data.
