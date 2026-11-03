@@ -1,6 +1,6 @@
 # Grid contract
 
-Version 1.0 · 2026-11-01
+Version 1.0.1 · 2026-11-03
 
 One global grid that every product, query and export uses. The `cell_id` function must give identical results in Python (`pipeline/`, `backend/`) and TypeScript (`frontend/`); task F4 implements both with shared test vectors (§4).
 
@@ -66,16 +66,20 @@ Reference values: row 900 (equator) = 123.64 km², row 1200 (30°N) = 107.02 km�
 The MODIS → VIIRS conversion is fitted per stratum (PLAN.md §5.4).
 
 ```
-tile_row = floor((lat + 90)  / 10)      0..17
-tile_col = floor((lon + 180) / 10)      0..35
+row, col = the cell's row and col from §2 (already clamped)
+tile_row = row // 100                   0..17
+tile_col = col // 100                   0..35
 tile_id  = tile_row * 36 + tile_col     0..647
-stratum_id = "t{tile_id}-m{month:02d}"  e.g. "t417-m10"
+stratum_id = "t{tile_id}-m{month:02d}"  e.g. "t453-m10" (Nile Delta, October)
 ```
 
+The tile comes from the clamped cell, not from raw lat/lon, so `lat = 90` or `lon = 180` stays in range and every cell sits in exactly one tile.
+
 - `month` is the calendar month 1..12 (the season).
-- **Fallback** when a stratum has fewer than 30 overlap cell-months with detections: use the same tile with all months pooled (`"t417-mall"`), then the latitude band (`"b{tile_row}-m{month:02d}"`), then global for that month (`"g-m10"`). The stratum actually used is stored in the harmonized output.
-- Stretch (land-cover strata) would add a suffix, e.g. `"t417-m10-lc12"`; not in v1.
+- **Fallback** when a stratum has fewer than 30 overlap cell-months with detections: use the same tile with all months pooled (`"t453-mall"`), then the latitude band (`"b{tile_row}-m{month:02d}"`), then global for that month (`"g-m10"`). The stratum actually used is stored in the harmonized output.
+- Stretch (land-cover strata) would add a suffix, e.g. `"t453-m10-lc12"`; not in v1.
 
 ## Changelog
 
+- 1.0.1 (2026-11-03): tile from the clamped cell row/col (§6), so lat 90 / lon 180 stay in 0..647; stratum examples use the Nile Delta tile (453, not 417).
 - 1.0 (2026-11-01): first version.

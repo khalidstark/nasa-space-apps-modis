@@ -1,6 +1,6 @@
 # Data products contract
 
-Version 1.0 · 2026-11-01
+Version 1.0.1 · 2026-11-03
 
 The files the pipeline writes and the backend reads. All live under `data/` (gitignored). Types are Apache Arrow / Parquet logical types.
 
@@ -77,6 +77,9 @@ Aggregates of clean points after the harmonization filter (`confidence_class != 
 
 The product the calendar is built from. Units: **VIIRS SNPP-equivalent detections** (day + night summed). Only non-zero rows are stored; a missing (cell, month) inside the covered period means 0.
 
+- **`fire_days` is not summed over day and night.** Per platform and cell-month it is the larger of the day and night `fire_days` from §2, so a day with both a day and a night detection counts once and the value stays within 0..31.
+- **Zero maps to zero.** Every conversion model gives 0 for a MODIS value of 0: M0 does by construction, and M1 and M2 are fitted on cell-months with MODIS > 0 and return 0 for MODIS = 0. So a cell-month with no MODIS row has no harmonized row, and reads as 0.
+
 | Column | Type | Notes |
 |---|---|---|
 | `cell_id` | int32 | |
@@ -84,13 +87,13 @@ The product the calendar is built from. Units: **VIIRS SNPP-equivalent detection
 | `month` | int8 | |
 | `value` | float32 | harmonized detections (≥ 0, not rounded) |
 | `value_fire_days` | float32 | same, for the `fire_days` metric |
-| `origin` | string | `observed_snpp` / `filled_noaa20` / `converted_aqua` / `converted_terra` |
+| `origin` | string | `observed_snpp` / `filled_noaa20` / `filled_noaa21` / `converted_aqua` / `converted_terra` |
 | `stratum_id` | string | stratum used for conversion (`grid.md` §6); null when observed |
 | `model` | string | `M0` / `M1` / `M2`; null when observed |
 
 Covered period: 2001-01 to the last complete month, plus the current partial month.
 
-**Model parameters** · `data/harmonized/models.parquet`: `stratum_id`, `model`, `step` (`terra_to_aqua` / `aqua_to_snpp` / `noaa20_to_snpp`), `daynight`, `params` (JSON text, e.g. `{"k": 3.62}` or `{"a": 0.41, "b": 1.07}`), `n_obs`, `r2_cv`.
+**Model parameters** · `data/harmonized/models.parquet`: `stratum_id`, `model`, `step` (`terra_to_aqua` / `aqua_to_snpp` / `noaa20_to_snpp` / `noaa21_to_snpp`), `daynight`, `params` (JSON text, e.g. `{"k": 3.62}` or `{"a": 0.41, "b": 1.07}`), `n_obs`, `r2_cv`.
 
 ## 4. Validation · `data/validation/validation.json`
 
@@ -131,8 +134,11 @@ Read as-is by `GET /api/validation`.
 
 The backend computes calendars and statistics from `harmonized_monthly.parquet` per request (DuckDB). Nothing per-AOI is pre-stored, except the **demo-region cache** below.
 
+One exception reads the clean points: for a **partial current month** (`api.md` §2.4), each past year's value is scaled by the share of that month's filtered detections in the AOI that fell on days 1..`days_observed`, counted from the clean points of that view's reference platform. Without points for that month, the share is `days_observed / days in month`.
+
 **Demo-region cache** · `data/cache/{region_id}.json`: the full responses of `/api/calendar`, `/api/stats` (every month) and `/api/hotspots` for each demo region, so the frontend can fall back to static files when the backend is down (`PLAN.md` §14.4). Same JSON shapes as `api.md`.
 
 ## Changelog
 
+- 1.0.1 (2026-11-03): `fire_days` is the larger of day and night, not their sum; zero MODIS maps to zero; `filled_noaa21` origin and `noaa21_to_snpp` step; how a partial current month is compared (§5).
 - 1.0 (2026-11-01): first version.
