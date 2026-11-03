@@ -91,7 +91,14 @@ def read_firms_csv(path: Path) -> tuple[pd.DataFrame, str, list[str]]:
 
 
 def _num(s: pd.Series) -> pd.Series:
-    return pd.to_numeric(s.str.strip(), errors="coerce")
+    """Text → float; unreadable and non-finite values (`inf`, `nan`) become NaN."""
+    v = pd.to_numeric(s.str.strip(), errors="coerce")
+    return v.where(np.isfinite(v))
+
+
+def _is_nrt(version: pd.Series) -> pd.Series:
+    """FIRMS near real time rows: version `6.1NRT`, `2.0NRT`, or RT / URT."""
+    return version.astype(str).str.strip().str.upper().str.endswith("RT")
 
 
 def _parse_time(s: pd.Series) -> tuple[pd.Series, pd.Series]:
@@ -130,7 +137,10 @@ def clean(raw: pd.DataFrame, sensor: str, source: str, today: date | None = None
     fails["bad_daynight"] = ~daynight.isin(["D", "N"])
 
     start = platform.map({p.name: pd.Timestamp(p.start) for p in PLATFORMS.values()})
-    fails["platform_out_of_range"] = (day < start).fillna(False).astype(bool)
+    # Platforms that stopped (S-NPP on 2026-11-02) carry an `end` in platforms.py.
+    end = platform.map({p.name: pd.Timestamp(getattr(p, "end", None) or pd.Timestamp.max)
+                        for p in PLATFORMS.values()})
+    fails["platform_out_of_range"] = ((day < start) | (day > end)).fillna(False).astype(bool)
 
     b1, b2 = (_num(raw[c]) for c in BRIGHTNESS[sensor])
     scan, track = _num(raw["scan"]), _num(raw["track"])
@@ -150,7 +160,8 @@ def clean(raw: pd.DataFrame, sensor: str, source: str, today: date | None = None
     else:
         fire_type = pd.Series(np.nan, index=raw.index)
         type_ok = pd.Series(True, index=raw.index)
-    fails["bad_value"] = ~(conf_ok & type_ok & b1.notna() & b2.notna()
+    instrument_ok = raw["instrument"].str.strip().str.upper() == sensor
+    fails["bad_value"] = ~(conf_ok & type_ok & instrument_ok & b1.notna() & b2.notna()
                            & (scan > 0) & (track > 0))
 
     when = day + pd.to_timedelta(minutes.where(time_ok, 0), unit="min")
@@ -205,8 +216,9 @@ def point_ids(df: pd.DataFrame) -> list[str]:
     """First 16 hex chars of SHA-1 of `platform|lat|lon|acq_datetime_utc`.
     lat/lon use Python's shortest float text (30.1, not 30.10); time is ISO 8601 with Z."""
     times = df["acq_datetime_utc"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    return [hashlib.sha1(f"{p}|{a!r}|{o!r}|{t}".encode()).hexdigest()[:16]
-            for p, a, o, t in zip(df["platform"], df["lat"].astype(float), df["lon"].astype(float), times)]
+    # repr(float(x)) on purpose: repr of a NumPy float is "np.float64(30.1)" in NumPy 2.
+    return [hashlib.sha1(f"{p}|{float(a)!r}|{float(o)!r}|{t}".encode()).hexdigest()[:16]
+            for p, a, o, t in zip(df["platform"], df["lat"], df["lon"], times)]
 
 
 def _wkb_points(lon: np.ndarray, lat: np.ndarray) -> pa.BinaryArray:
@@ -240,17 +252,38 @@ def to_table(df: pd.DataFrame, data_version: str) -> pa.Table:
     return pa.Table.from_arrays(arrays, schema=SCHEMA.with_metadata(meta))
 
 
-def write_clean(df: pd.DataFrame, out: Path, data_version: str) -> list[str]:
-    """Write Hive partitions sensor=…/year=…; partitions in this run are replaced, others kept."""
-    written = []
+def _prefer(df: pd.DataFrame) -> pd.DataFrame:
+    """Rows in keep-first order for de-duplication: standard (archive) before NRT,
+    otherwise the order given. A stable sort, so equal rows keep their order."""
+    return df.iloc[np.argsort(_is_nrt(df["version"]).to_numpy(), kind="stable")]
+
+
+def write_clean(df: pd.DataFrame, out: Path, data_version: str) -> tuple[list[str], int]:
+    """Write Hive partitions sensor=…/year=….
+
+    New points are merged into what a partition already holds, so ingesting a second file
+    for the same year (another country, satellite or the NRT tail) keeps the first file's
+    points. A point already stored (same `point_id`) is kept once: the archive copy over
+    the NRT one, otherwise this run's copy. Re-running the same files changes nothing.
+    To rebuild from scratch, delete the output folder first (scripts/build-data.sh does).
+    Returns (partition folders written, points that were already stored).
+    """
+    written, already = [], 0
     for (sensor, year), part in df.groupby(["sensor", "year"], sort=True):
+        folder = out / f"sensor={sensor}" / f"year={year}"
+        if any(folder.glob("*.parquet")):
+            old = ds.dataset(folder, format="parquet").to_table().to_pandas()
+            old = old.assign(sensor=sensor, year=year)
+            both = _prefer(pd.concat([part, old[part.columns]], ignore_index=True))
+            seen = both.duplicated("point_id")
+            already += int(seen.sum())
+            part = both[~seen]
         table = to_table(part.sort_values(["acq_datetime_utc", "point_id"]), data_version)
         table = table.drop_columns(["sensor", "year"])  # carried by the folder names
-        folder = out / f"sensor={sensor}" / f"year={year}"
         ds.write_dataset(table, folder, format="parquet", basename_template="part-{i}.parquet",
                          existing_data_behavior="delete_matching")
         written.append(str(folder))
-    return written
+    return written, already
 
 
 def read_clean(path: Path) -> pd.DataFrame:
@@ -278,11 +311,13 @@ def ingest(files: list[Path], out: Path, reports: Path, source: str,
 
     # The same hotspot can sit in two input files (e.g. overlapping downloads).
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=[f.name for f in SCHEMA])
+    # Keep the archive copy over the NRT one, whatever order the files came in.
+    df = _prefer(df)
     cross = df.duplicated(["platform", "lat", "lon", "acq_datetime_utc"])
     dropped["duplicate"] += int(cross.sum())
     df = df[~cross]
 
-    partitions = write_clean(df, out, data_version) if len(df) else []
+    partitions, already = write_clean(df, out, data_version) if len(df) else ([], 0)
     report = {
         "run_id": run_id,
         "data_version": data_version,
@@ -294,6 +329,8 @@ def ingest(files: list[Path], out: Path, reports: Path, source: str,
         "by_platform": {k: int(v) for k, v in sorted(df["platform"].value_counts().items())},
         "extra_columns": extra,
         "partitions": partitions,
+        # Kept rows that were already in the output from an earlier run (stored once).
+        "already_stored": already,
     }
     reports.mkdir(parents=True, exist_ok=True)
     path, i = reports / f"ingest_{run_id}.json", 1
