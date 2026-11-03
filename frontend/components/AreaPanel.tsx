@@ -28,10 +28,9 @@ export default function AreaPanel() {
   }
 
   return (
-    <div className="box">
-      <h2>Area of interest</h2>
+    <div className="area-panel">
       <PlaceSearch />
-      <p className="hint" style={{ fontSize: 13 }}>Or draw on the map, or type it in:</p>
+      <p className="hint" style={{ fontSize: 13 }}>Or type an area in. To draw one, use the tools on the map.</p>
       <div className="tabs" role="tablist" aria-label="Area type">
         {([["box", "Box"], ["point", "Lat/Lon"], ["admin", "Admin"]] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id}

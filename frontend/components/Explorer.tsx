@@ -1,11 +1,13 @@
 "use client";
 
-// The explorer (U1): filters on the left, map in the middle, the selected month and hotspot
-// on the right, the burning calendar underneath. Everything reads the shared selection.
+// The explorer (U1, redesigned in X12): a toolbar of choices, the answer for the selected
+// month, then the burning calendar beside the map, and the yearly totals by sensor.
+// Everything reads the shared selection.
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef } from "react";
+import type { Aoi } from "@/lib/api";
 import { api, type ApiError, type Region } from "@/lib/api";
 import { monthLabel } from "@/lib/format";
 import { bboxShape, circleShape, type Shape } from "@/lib/geo";
@@ -17,7 +19,9 @@ import Brand from "./Brand";
 import Calendar from "./Calendar";
 import ExportMenu from "./ExportMenu";
 import HotspotPanel from "./HotspotPanel";
-import StatsPanel from "./StatsPanel";
+import Popover from "./Popover";
+import SensorChart from "./SensorChart";
+import Verdict from "./Verdict";
 import "./explorer.css";
 
 // MapLibre needs the browser, so the map is only rendered on the client.
@@ -41,16 +45,23 @@ const THIS_YEAR = new Date().getUTCFullYear();
 const YEARS = Array.from({ length: THIS_YEAR - 2001 + 1 }, (_, i) => 2001 + i);
 
 const UNIT_NOTE = {
-  harmonized: "harmonized (VIIRS S-NPP-equivalent)",
-  modis: "raw MODIS (Terra + Aqua)",
+  harmonized: "harmonized to VIIRS S-NPP",
+  modis: "raw MODIS, Terra and Aqua",
   viirs: "raw VIIRS S-NPP",
 } as const;
+
+const VIEWS = [["harmonized", "Harmonized"], ["modis", "MODIS only"], ["viirs", "VIIRS only"]] as const;
+const METRICS = [["detections", "Hotspots"], ["fire_days", "Fire days"]] as const;
 
 export default function Explorer() {
   const s = useSelection();
   const regions = useRegions();
   const cal = useCalendar(s.aoi, s.start, s.end, s.view, s.metric);
   const stats = useStats(s.aoi, s.month, s.view, s.metric);
+  // The yearly-totals chart compares all three views; the selected one is already cached.
+  const harm = useCalendar(s.aoi, s.start, s.end, "harmonized", s.metric);
+  const modis = useCalendar(s.aoi, s.start, s.end, "modis", s.metric);
+  const viirs = useCalendar(s.aoi, s.start, s.end, "viirs", s.metric);
   const hotspots = useHotspots(s.aoi, s.month, s.view);
 
   // A month outside the calendar (new area, raw VIIRS before 2012) falls back to the newest one.
@@ -106,93 +117,72 @@ export default function Explorer() {
   return (
     <div className="explorer">
       <header className="topbar">
-        <Brand size={26} />
-        <div className="pills" role="group" aria-label="Demo regions">
-          {regionList.map((r) => (
-            <button key={r.region_id} type="button" className="pill" aria-pressed={activeRegion === r.region_id}
-                    onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`,
-                                             { month: r.default_month, shape: regionShape(r) })}>
-              {r.name}, {r.country}
-            </button>
-          ))}
+        <Brand size={24} />
+        <div className="choices">
+          <Popover className="area-pop" ariaLabel={`Area: ${s.aoiLabel}. Change the area`}
+                   label={<><span className="pop-key">Area</span><span className="pop-val">{s.aoiLabel}</span></>}>
+            {(close) => (
+              <div className="area-menu">
+                <CloseOnChange value={s.aoi} close={close} />
+                <p className="menu-title">Demo areas</p>
+                <div className="area-regions">
+                  {regionList.map((r) => (
+                    <button key={r.region_id} type="button" aria-pressed={activeRegion === r.region_id}
+                            onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`,
+                                                    { month: r.default_month, shape: regionShape(r) })}>
+                      <strong>{r.name}</strong><span>{r.country}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="menu-title">Anywhere else</p>
+                <AreaPanel />
+              </div>
+            )}
+          </Popover>
+          <div className="years" role="group" aria-label="Years">
+            <label><span className="sr-only">From</span>
+              <select value={Math.max(2001, Number(s.start.slice(0, 4)))} onChange={(e) => s.setRange(`${e.target.value}-01`, s.end)}>
+                {YEARS.map((y) => <option key={y} value={y} disabled={s.end !== null && `${y}` > s.end.slice(0, 4)}>{y}</option>)}
+              </select>
+            </label>
+            <span aria-hidden="true">to</span>
+            <label><span className="sr-only">To</span>
+              <select value={s.end ? s.end.slice(0, 4) : "newest"}
+                      onChange={(e) => s.setRange(s.start, e.target.value === "newest" || Number(e.target.value) >= THIS_YEAR
+                        ? null : `${e.target.value}-12`)}>
+                <option value="newest">now</option>
+                {YEARS.filter((y) => y < THIS_YEAR).map((y) => <option key={y} value={y} disabled={`${y}` < s.start.slice(0, 4)}>{y}</option>)}
+              </select>
+            </label>
+          </div>
+          <Segmented label="Data" options={VIEWS} value={s.view} onChange={s.setView} />
+          <Segmented label="Count" options={METRICS} value={s.metric} onChange={s.setMetric} />
         </div>
         <ExportMenu latest={observed.at(-1) ?? null} />
       </header>
       {offline && (
         <p className="warn offline" role="status">
-          The server isn&apos;t answering, so you&apos;re seeing the saved copy of this demo region. Other areas, months
-          and exports come back when it does.
+          The server isn&apos;t answering, so this is the saved copy of the demo area. Other areas, months and
+          downloads come back when it does.
         </p>
       )}
 
-      <div className="main">
-        <aside className="rail" aria-label="Filters">
-          <AreaPanel />
-          <div className="box">
-            <h2>Years</h2>
-            <div className="grid2">
-              <label className="field">From
-                <select value={Math.max(2001, Number(s.start.slice(0, 4)))} onChange={(e) => s.setRange(`${e.target.value}-01`, s.end)}>
-                  {YEARS.map((y) => <option key={y} value={y} disabled={s.end !== null && `${y}` > s.end.slice(0, 4)}>{y}</option>)}
-                </select>
-              </label>
-              <label className="field">To
-                <select value={s.end ? s.end.slice(0, 4) : "newest"}
-                        onChange={(e) => s.setRange(s.start, e.target.value === "newest" || Number(e.target.value) >= THIS_YEAR
-                          ? null : `${e.target.value}-12`)}>
-                  <option value="newest">Newest</option>
-                  {YEARS.filter((y) => y < THIS_YEAR).map((y) => <option key={y} value={y} disabled={`${y}` < s.start.slice(0, 4)}>{y}</option>)}
-                </select>
-              </label>
-            </div>
-          </div>
-          <div className="box">
-            <h2>Data</h2>
-            <fieldset className="radios">
-              <legend className="sr-only">Data view</legend>
-              {([["harmonized", "Harmonized (recommended)"], ["modis", "Raw MODIS only"], ["viirs", "Raw VIIRS only"]] as const).map(([v, label]) => (
-                <label key={v} className="radio">
-                  <input type="radio" name="view" value={v} checked={s.view === v} onChange={() => s.setView(v)} />{label}
-                </label>
-              ))}
-            </fieldset>
-            <fieldset className="radios">
-              <legend className="sr-only">Count</legend>
-              {([["detections", "Hotspot detections"], ["fire_days", "Fire days (cell-days)"]] as const).map(([v, label]) => (
-                <label key={v} className="radio">
-                  <input type="radio" name="metric" value={v} checked={s.metric === v} onChange={() => s.setMetric(v)} />{label}
-                </label>
-              ))}
-            </fieldset>
-            <Link href="/method" style={{ fontSize: 14 }}>How harmonization works →</Link>
-          </div>
-        </aside>
+      <Verdict stats={stats.data} loading={stats.isFetching} error={stats.error as ApiError | null}
+               month={s.month} metric={s.metric} view={s.view} />
 
-        <section className="mapcol" aria-label="Map">
-          <MapView hotspots={hotspots.data} loading={hotspots.isFetching} />
-        </section>
-
-        <aside className="side" aria-label="Details">
-          <StatsPanel stats={stats.data} loading={stats.isFetching} error={stats.error as ApiError | null}
-                      month={s.month} unit={cal.data?.unit ?? ""} />
-          <HotspotPanel data={hotspots.data} loading={hotspots.isFetching} error={hotspots.error as ApiError | null}
-                        selected={s.hotspot} onSelect={s.selectHotspot} />
-        </aside>
-      </div>
-
-      <section className="calwrap" aria-label="Burning activity calendar">
-        <div className="cal">
+      <div className="xp-grid">
+        <section className="cal" aria-label="Burning calendar">
           <div className="calhead">
-            <h2>Burning activity calendar</h2>
-            <span className="muted" style={{ fontSize: 14 }}>
-              {s.aoiLabel} · monthly {s.metric === "detections" ? "hotspot counts" : "fire days"}, {UNIT_NOTE[s.view]}.
-              {s.month && <> Selected: <strong style={{ color: "var(--text)" }}>{monthLabel(s.month)}</strong>.</>}
-            </span>
+            <h2>Burning calendar</h2>
+            <p className="muted">
+              {s.aoiLabel}: {s.metric === "detections" ? "hotspots" : "fire days"} per month, {UNIT_NOTE[s.view]}.
+              Pick a month to see it on the map.
+            </p>
           </div>
           {s.view !== "harmonized" && (
             <p className="warn" role="note">
-              Raw view: MODIS and VIIRS counts are not comparable across 2012, when VIIRS started seeing 3–5× more
-              hotspots for the same fires. Switch back to Harmonized to compare years.
+              Raw counts can&apos;t be compared across 2012: VIIRS sees 3 to 5 times more hotspots than MODIS for
+              the same fires. Switch to Harmonized to compare years.
             </p>
           )}
           {cal.error && <p className="error" role="alert">{(cal.error as ApiError).message}</p>}
@@ -202,8 +192,45 @@ export default function Explorer() {
               <Calendar data={cal.data} selected={s.month} onSelect={s.selectMonth} />
             </div>
           )}
+        </section>
+
+        <section className="mapcol" aria-label="Map and hotspots">
+          <MapView hotspots={hotspots.data} loading={hotspots.isFetching} />
+          <HotspotPanel data={hotspots.data} loading={hotspots.isFetching} error={hotspots.error as ApiError | null}
+                        selected={s.hotspot} onSelect={s.selectHotspot} />
+        </section>
+      </div>
+
+      <section className="xp-sensors" aria-label="Yearly totals by sensor">
+        <div className="sensors-text">
+          <h2>Why harmonize</h2>
+          <p>
+            VIIRS joined MODIS in 2012 with sharper pixels, so the same fires suddenly made more hotspots. Glue the raw
+            counts together and every place looks like it started burning more in 2012. The harmonized record converts
+            MODIS years to what VIIRS would have counted, so years can be compared.
+          </p>
+          <Link href="/method">How the conversion works</Link>
         </div>
+        <SensorChart harmonized={harm.data} modis={modis.data} viirs={viirs.data} />
       </section>
     </div>
   );
+}
+
+function Segmented<T extends string>({ label, options, value, onChange }:
+  { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Closes the area menu once a new area is chosen. */
+function CloseOnChange({ value, close }: { value: Aoi; close: () => void }) {
+  const first = useRef(value);
+  useEffect(() => { if (value !== first.current) close(); }, [value, close]);
+  return null;
 }
