@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from almatafi.harmonize.align import Aligned, overlap_pairs
+from almatafi.harmonize.align import AQUA_FIRST, Aligned, overlap_pairs
 from almatafi.harmonize.models import MODELS, loyo, scores
 
 SCATTER_MAX = 2000
@@ -41,7 +41,10 @@ def cross_validate(aligned: Aligned, metric: str = "detections") -> dict:
 
 def choose_model(cv: dict) -> str:
     """Best R²; on a tie the simpler model (M0 before M1 before M2)."""
-    return max(MODELS, key=lambda m: (cv[m]["scores"]["r2"] or -math.inf, -MODELS.index(m)))
+    def r2(m):
+        v = cv[m]["scores"]["r2"]
+        return -math.inf if v is None else v  # an R² of exactly 0 still beats a missing one
+    return max(MODELS, key=lambda m: (r2(m), -MODELS.index(m)))
 
 
 def pettitt_p(values) -> float | None:
@@ -57,9 +60,15 @@ def pettitt_p(values) -> float | None:
 
 
 def annual_series(grid: pd.DataFrame, harmonized: pd.DataFrame, last_year: int) -> pd.DataFrame:
-    """Annual totals over all cells: the raw join a naive user would make, and the harmonized one."""
+    """Annual totals over all cells: the raw join a naive user would make, and the harmonized one.
+    The raw side is what the app's raw MODIS view shows: Aqua from July 2002, Terra before (as in
+    align.py and the backend). Adding Terra and Aqua would double 2002–2011 and hide part of the
+    2012 jump."""
     g = grid[grid["year"].between(2001, last_year)]
-    modis = g[(g["year"] < BREAK_YEAR) & g["platform"].isin(["Terra", "Aqua"])]
+    aqua = AQUA_FIRST[0] * 12 + AQUA_FIRST[1] - 1
+    ym = g["year"] * 12 + g["month"] - 1
+    modis = g[(g["year"] < BREAK_YEAR)
+              & (((ym >= aqua) & (g["platform"] == "Aqua")) | ((ym < aqua) & (g["platform"] == "Terra")))]
     snpp = g[(g["year"] >= BREAK_YEAR) & (g["platform"] == "SNPP")]
     raw = pd.concat([modis, snpp]).groupby("year")["detections"].sum()
     harm = harmonized[harmonized["year"].between(2001, last_year)].groupby("year")["value"].sum()

@@ -136,4 +136,4 @@ On the full mock:
 | M2 | 0.971 |
 | M1 | 0.966 |
 
-The 2012 jump against the true fires is 1.7–11.6× for the raw join and 0.97–1.02× harmonized.
+The 2012 jump against the true fires is 3.2–14.8× for the raw join (Aqua from July 2002, Terra before, like the app's raw MODIS view) and 0.97–1.02× harmonized. Over all cells: raw 4.6×, harmonized 1.03×.
