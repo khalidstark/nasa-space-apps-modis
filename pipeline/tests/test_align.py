@@ -46,6 +46,16 @@ def test_after_snpp_stopped_noaa20_then_noaa21_carry_the_record():
     assert st.loc[(2026, 12), "origin"] == "filled_noaa21"
 
 
+def test_after_snpp_stopped_a_partly_covered_noaa_month_still_stands_in():
+    """On a small area, coverage counts quiet days as gaps (X21), so NOAA-20 can look partial.
+    After S-NPP's end it must still stand for the month: not S-NPP's last 2 days, not Aqua."""
+    st = _status([("SNPP", 2026, 11, 2), ("NOAA20", 2026, 11, 10), ("Aqua", 2026, 11, 13),
+                  ("NOAA20", 2026, 12, 24), ("Aqua", 2026, 12, 31), ("NOAA21", 2027, 1, 5), ("Aqua", 2027, 1, 31)])
+    assert st.loc[(2026, 11), "origin"] == "filled_noaa20"
+    assert st.loc[(2026, 12), "origin"] == "filled_noaa20"
+    assert st.loc[(2027, 1), "origin"] == "filled_noaa21"
+
+
 def test_quiet_month_is_not_an_outage():
     # Both satellites "miss" a few days because nothing burned; that's not an S-NPP gap.
     st = _status([("SNPP", 2025, 7, 26), ("NOAA20", 2025, 7, 28)])

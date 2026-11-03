@@ -298,11 +298,14 @@ def _to_firms(sensor_name: str, d: pd.DataFrame, rng, end: date) -> pd.DataFrame
         out["version"] = "2"
 
     cols = MODIS_COLUMNS if sensor_name == "MODIS" else VIIRS_COLUMNS
-    out = out[cols].drop_duplicates(["satellite", "latitude", "longitude", "acq_date", "acq_time"])
-    return out.sort_values(["acq_date", "acq_time", "latitude", "longitude"]).reset_index(drop=True)
+    # generate() sorts all regions together, so no sort here.
+    return out[cols].drop_duplicates(["satellite", "latitude", "longitude", "acq_date", "acq_time"])
 
 
 def truth_monthly(events: pd.DataFrame, fire_days: pd.DataFrame) -> pd.DataFrame:
+    """Per region and month: `fires_started`, and `fire_days` = burning days summed over
+    fires (one fire burning 3 days counts 3). Not the grid's `fire_days` (distinct days
+    with a hotspot in a cell, data-products.md)."""
     fires = events[~events["static"]]
     burning = fire_days[~fire_days["static"]]
     started = fires.groupby(["region", fires["start"].dt.year.rename("year"),
@@ -315,6 +318,8 @@ def truth_monthly(events: pd.DataFrame, fire_days: pd.DataFrame) -> pd.DataFrame
 def generate(seed: int = DEFAULT_SEED, end: date = DEFAULT_END, regions=None) -> dict:
     """Run the simulation in memory. Each region gets its own random stream, so adding
     or removing a region never changes the others."""
+    if end < SIM_START:
+        raise ValueError(f"end {end} is before the first FIRMS data ({SIM_START})")
     ids = list(regions or REGIONS)
     streams = dict(zip(REGIONS, np.random.SeedSequence(seed).spawn(len(REGIONS))))
     sensors, events, days = {"MODIS": [], "VIIRS": []}, [], []
@@ -327,9 +332,12 @@ def generate(seed: int = DEFAULT_SEED, end: date = DEFAULT_END, regions=None) ->
         events.append(ev)
         days.append(fd)
     events, days = pd.concat(events, ignore_index=True), pd.concat(days, ignore_index=True)
+    columns = {"MODIS": MODIS_COLUMNS, "VIIRS": VIIRS_COLUMNS}
+    # Before 2012 there are no VIIRS rows: keep an empty table with the right columns.
+    out = {s: _sorted(pd.concat(dfs, ignore_index=True)) if dfs else pd.DataFrame(columns=columns[s])
+           for s, dfs in sensors.items()}
     return {
-        "MODIS": _sorted(pd.concat(sensors["MODIS"], ignore_index=True)),
-        "VIIRS": _sorted(pd.concat(sensors["VIIRS"], ignore_index=True)),
+        **out,
         "events": events,
         "monthly": truth_monthly(events, days),
     }
@@ -344,36 +352,53 @@ MESSY_FAULTS = {"unknown_platform": 3, "bad_coords": 3, "bad_date": 2, "bad_frp"
                 "bad_daynight": 2, "platform_out_of_range": 3, "duplicate": 5}
 
 
+MESSY_VARIANTS, MESSY_MISSING_FRP = 12, 3
+# Other spellings of each platform (firms-input.md §4.1), so a variant never changes the platform.
+SPELLINGS = {"Terra": [" t", "TERRA"], "Aqua": ["A", "aqua "], "SNPP": ["NPP", "Suomi NPP", "snpp"],
+             "NOAA20": ["1", "J1", "noaa-20"], "NOAA21": ["2", "J2", "noaa-21"]}
+
+
+def messy_rows_needed() -> int:
+    """Rows a sensor-year needs before make_messy can pick its faults and variants."""
+    return sum(MESSY_FAULTS.values()) + MESSY_VARIANTS + MESSY_MISSING_FRP
+
+
 def make_messy(df: pd.DataFrame, sensor: str, rng) -> tuple[pd.DataFrame, dict]:
     """One year of clean rows plus known faults and harmless spelling variants."""
     df = df.astype({"acq_time": object, "confidence": object, "frp": object, "satellite": object})
     n_faults = sum(v for k, v in MESSY_FAULTS.items() if k != "duplicate")
-    n_variants, n_missing_frp = 12, 3
+    n_variants, n_missing_frp = MESSY_VARIANTS, MESSY_MISSING_FRP
+    if len(df) < messy_rows_needed():
+        raise ValueError(f"{sensor}: {len(df)} rows, need {messy_rows_needed()} for the messy file")
     pick = rng.choice(len(df), n_faults + n_variants + n_missing_frp + MESSY_FAULTS["duplicate"], replace=False)
     it = iter(pick)
     take = lambda k: [next(it) for _ in range(k)]  # noqa: E731
 
-    df.loc[take(3), "satellite"] = "X9"
-    rows = take(3)
-    df.loc[rows[:2], "latitude"] = 95.0
-    df.loc[rows[2:], "longitude"] = -200.0
-    rows = take(2)
-    df.loc[rows[0], "acq_date"] = "2016-13-40"
-    df.loc[rows[1], "acq_date"] = "2099-01-01"
-    df.loc[take(2), "frp"] = -5.0
-    df.loc[take(2), "daynight"] = "X"
-    rows = take(3)
+    # Same order as MESSY_FAULTS, so the counts written are the counts reported.
+    df.loc[take(MESSY_FAULTS["unknown_platform"]), "satellite"] = "X9"
+    rows = take(MESSY_FAULTS["bad_coords"])
+    half = (len(rows) + 1) // 2
+    df.loc[rows[:half], "latitude"] = 95.0
+    df.loc[rows[half:], "longitude"] = -200.0
+    for i, row in enumerate(take(MESSY_FAULTS["bad_date"])):
+        df.loc[row, "acq_date"] = ["2016-13-40", "2099-01-01"][i % 2]
+    df.loc[take(MESSY_FAULTS["bad_frp"]), "frp"] = -5.0
+    df.loc[take(MESSY_FAULTS["bad_daynight"]), "daynight"] = "X"
+    rows = take(MESSY_FAULTS["platform_out_of_range"])
     if sensor == "MODIS":
         df.loc[rows, ["satellite", "acq_date"]] = ["Aqua", "2002-01-15"]  # before Aqua's first data
     else:
-        df.loc[rows, "satellite"] = "N20"  # NOAA-20 had no data yet in 2016
+        df.loc[rows, ["satellite", "acq_date"]] = ["N20", "2016-06-15"]  # before NOAA-20's first data
 
     rows = take(n_variants)
     if sensor == "MODIS":
-        df.loc[rows, "satellite"] = [" t", "A", "aqua ", "TERRA"] * 3
+        sat_rows = rows
     else:
-        df.loc[rows[:6], "satellite"] = ["NPP", "Suomi NPP", "snpp"] * 2
-        df.loc[rows[6:], "confidence"] = ["low", "nominal", "high"] * 2
+        sat_rows = rows[:n_variants // 2]
+        df.loc[rows[n_variants // 2:], "confidence"] = (["low", "nominal", "high"] * n_variants)[:len(rows) - len(sat_rows)]
+    for i, row in enumerate(sat_rows):
+        names = SPELLINGS[platform_for(df.loc[row, "satellite"]).name]
+        df.loc[row, "satellite"] = names[i % len(names)]
     df.loc[take(n_missing_frp), "frp"] = ""
 
     messy = pd.concat([df, df.loc[take(MESSY_FAULTS["duplicate"])]], ignore_index=True)
@@ -442,15 +467,16 @@ def write(result: dict, out: Path, seed: int, end: date, messy_year: int | None 
         for sensor in ("MODIS", "VIIRS"):
             df = result[sensor]
             df = df[df["acq_date"].str[:4] == str(messy_year)].reset_index(drop=True)
-            if df.empty:
-                continue
+            if len(df) < messy_rows_needed():
+                continue  # nothing (or too little) in that year, e.g. VIIRS before 2012
             messy, report = make_messy(df, sensor, rng)
             path = out / "messy" / f"{sensor.lower()}_{messy_year}.csv"
             path.parent.mkdir(parents=True, exist_ok=True)
             messy.to_csv(path, index=False)
             expected[path.name] = report
             files[str(path.relative_to(out))] = len(messy)
-        (out / "messy" / "expected_report.json").write_text(json.dumps(expected, indent=2) + "\n")
+        if expected:
+            (out / "messy" / "expected_report.json").write_text(json.dumps(expected, indent=2) + "\n")
 
     manifest = {
         "generator_version": GENERATOR_VERSION,

@@ -88,11 +88,13 @@ The core of the challenge is **harmonization**: MODIS (2000 → now, 1 km pixels
 | State / fetching | Zustand + TanStack Query | Simple shared selection state |
 | Geocoding | Nominatim (OpenStreetMap) | Free "search any place" |
 | Admin boundaries | geoBoundaries (ADM0–ADM2 GeoJSON) | Free, global |
-| Deploy | Frontend: Vercel · Backend: Render / Railway / Fly | Free tiers |
+| Deploy | Frontend: Cloudflare Workers (static export) · Backend: Hamza's VPS (rootless Podman + Cloudflare Tunnel); auto-deploy on merge to `main` | Free, no cold start (Nov 3 decision; `deploy/README.md`) |
 
 ---
 
 ## 4. Data contract (shared, lives in `contracts/`)
+
+> **Authoritative version: [`contracts/`](contracts/README.md)** (FIRMS input, grid and `cell_id`, data products, API). The summary below is for orientation; if it disagrees with `contracts/`, `contracts/` wins.
 
 > Column names below follow the FIRMS archive CSVs. **Verify against a real file** (one month of real data is enough) and fix this section if anything differs.
 
@@ -188,6 +190,8 @@ For an area A (cells whose centre lies inside the polygon) and a month (y, m):
 ---
 
 ## 7. API (`backend/`, contract in `contracts/api.md`)
+
+> **Authoritative version: [`contracts/api.md`](contracts/api.md)**, which also adds `GET /api/regions` and the shareable URL format.
 
 Polygons travel as GeoJSON in a POST body. All responses JSON unless a file.
 
@@ -385,7 +389,7 @@ Source: the 10 projects on spaceappschallenge.org/2025/meet-the-2025-global-winn
 
 ### 14.4 Keep it alive after the event
 - Global judging happens weeks later (2025 winners were announced Dec 18). **SkySense's domain is now for sale and A Solar Tale's site didn't load when checked.**
-- Deploy on the free `*.vercel.app` domain (no expiring custom domain) and keep it up until at least the end of January.
+- Keep it up until at least the end of January. (Nov 3: we use `almatafi.monitorthesituations.com`, which renews on Jan 11 with auto-renew on, plus the free `almatafi.hamzaosama5645.workers.dev`, which doesn't expire.)
 - If the backend sleeps or dies, the site must still work: ship a **static fallback** (precomputed JSON for the demo regions) the frontend switches to automatically.
 
 ### 14.5 Tech and story
