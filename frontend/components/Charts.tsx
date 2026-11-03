@@ -28,8 +28,8 @@ export function SeriesChart({ years, raw, harmonized, mock }: SeriesProps) {
           <line x1="0" y1={(top + bottom) / 2} x2={W} y2={(top + bottom) / 2} stroke="#EDF1F6" />
           <rect x={xs} y={top} width={W - xs} height={bottom - top} fill="#FBF1E6" />
           <line x1={xs} y1={top} x2={xs} y2={bottom} stroke="#C9B49A" strokeWidth="1.5" strokeDasharray="4 4" />
-          <path d={path(raw)} fill="none" stroke="#8C7B68" strokeWidth="3" strokeDasharray="8 6" />
-          <path d={path(harmonized)} fill="none" stroke="#C8501A" strokeWidth="3.5" />
+          <path d={path(raw)} fill="none" stroke="#8C7B68" strokeWidth="3" strokeDasharray="8 6" data-len="" data-dash="8 6" />
+          <path d={path(harmonized)} fill="none" stroke="#C8501A" strokeWidth="3.5" data-len="" />
         </svg>
         <div className="chart-note" style={{ left: `${(xs / W) * 100 + 1}%` }}>
           <strong>2012: VIIRS arrives.</strong> Raw counts leap; same fires, sharper eyes.
