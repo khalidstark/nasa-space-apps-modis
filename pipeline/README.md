@@ -23,6 +23,24 @@ uv run python -m almatafi.grid          # → data/grid/ (monthly grid, coverage
 - **Reading back:** `almatafi.ingest.read_clean("data/clean")` gives a DataFrame with `sensor` and `year` restored. geopandas and DuckDB read the files directly.
 - **Memory:** one run holds its input in memory. For the real global archive, run one year at a time.
 
+## Downloading real FIRMS data (from Nov 13)
+
+`python -m almatafi.fetch` downloads into `data/raw/firms/`, one folder per product, like the mock. Formats and URLs: `docs/firms-research.md`. Built and tested against a fake FIRMS only.
+
+```
+uv run python -m almatafi.fetch countries --countries Egypt,Argentina,Chile --years 2000-2026
+FIRMS_MAP_KEY=... uv run python -m almatafi.fetch nrt --bbox 29,29,33,32 --name nile-delta
+FIRMS_MAP_KEY=... uv run python -m almatafi.fetch nrt --bbox world --name world   # global NRT tail
+uv run python -m almatafi.ingest ../data/raw/firms/*/*.csv
+```
+
+- `countries`: yearly country files (standard processing, with `type`). No key. A country-year with no file is counted as `missing`, not an error.
+- `nrt`: the months after standard processing ends, from the area API in 5-day requests. It asks `data_availability` where each product's standard data stops and starts the day after, so the two sources never overlap (their positions differ slightly, so ingest could not dedupe them).
+- **Checks:** every file must have a FIRMS header and stay under 400 MB, and it's written atomically. https to `firms.modaps.eosdis.nasa.gov` only.
+- **Retries:** 429 and 5xx are retried with backoff. One bad file is logged as `failed` and the run goes on; the exit code is 1 if any failed.
+- **Manifest:** `manifest.json` records URL, size, rows, SHA-256 and time per file. Reruns skip what's already there.
+- **Key:** the MAP_KEY is replaced by `***` in the manifest and in logs.
+
 ## Mock data (until Nov 13)
 
 `python -m almatafi.mock` writes FIRMS CSVs that follow `contracts/firms-input.md` exactly, laid out like a real FIRMS download. Same seed, same bytes for everyone.
