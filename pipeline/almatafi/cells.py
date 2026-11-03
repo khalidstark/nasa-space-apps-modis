@@ -7,6 +7,7 @@ must pass contracts/grid-test-vectors.json.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 
@@ -28,8 +29,20 @@ def _check_point(lat: float, lon: float) -> None:
 
 
 def _index(v: float, n: int) -> int:
-    # round(…, 9) stops 30.1 (stored as 30.0999…) from landing one cell south.
-    return min(max(math.floor(round(v * 10, 9)), 0), n - 1)
+    # Snapping to 9 decimals stops 30.1 (stored as 30.0999…) from landing one cell south.
+    # Multiply, round to an integer, divide (grid.md §2), exactly like np.round in cell_ids
+    # and Math.round in grid.ts. Not round(x, 9): that rounds the exact decimal value and
+    # picks a different cell for some points within ~5e-11° below an edge.
+    return min(max(math.floor(round(v * 10 * 1e9) / 1e9), 0), n - 1)
+
+
+def _int(x, what: str) -> int:
+    """x as an int; whole floats are fine (like Number.isInteger in grid.ts), 1.5 is not."""
+    if isinstance(x, (int, np.integer)) and not isinstance(x, (bool, np.bool_)):
+        return int(x)
+    if isinstance(x, (float, np.floating)) and float(x).is_integer():
+        return int(x)
+    raise ValueError(f"{what} must be a whole number: {x!r}")
 
 
 def cell_row(lat: float) -> int:
@@ -55,41 +68,47 @@ def cell_ids(lat, lon) -> np.ndarray:
     if not ok.all():
         bad = int((~ok).sum())
         raise ValueError(f"{bad} point(s) out of range or NaN; drop them before gridding")
+    # np.round(x, 9) is x * 1e9, rint, / 1e9: the same steps as _index.
     row = np.clip(np.floor(np.round((lat + 90.0) * 10, 9)), 0, N_ROWS - 1)
     col = np.clip(np.floor(np.round((lon + 180.0) * 10, 9)), 0, N_COLS - 1)
     return (row * N_COLS + col).astype(np.int32)
 
 
-def _check_id(cid: int) -> None:
-    if not 0 <= cid < N_CELLS:
-        raise ValueError(f"cell_id out of range: {cid}")
+class Bounds(NamedTuple):
+    west: float
+    south: float
+    east: float
+    north: float
 
 
 def cell_row_col(cid: int) -> tuple[int, int]:
-    _check_id(cid)
-    return divmod(int(cid), N_COLS)
+    cid = _int(cid, "cell_id")
+    if not 0 <= cid < N_CELLS:
+        raise ValueError(f"cell_id out of range: {cid}")
+    return divmod(cid, N_COLS)
 
 
 def cell_center(cid: int) -> tuple[float, float]:
     """(lat, lon) of the cell centre."""
     row, col = cell_row_col(cid)
     # Written as k/20 so the result is the nearest float to the exact centre.
-    return (2 * row + 1 - 2 * 900) / 20, (2 * col + 1 - 2 * 1800) / 20
+    return (2 * row + 1 - N_ROWS) / 20, (2 * col + 1 - N_COLS) / 20
 
 
-def cell_bounds(cid: int) -> tuple[float, float, float, float]:
-    """(west, south, east, north) in degrees."""
+def cell_bounds(cid: int) -> Bounds:
+    """Bounds(west, south, east, north) in degrees. Note: lon first, unlike cell_center."""
     row, col = cell_row_col(cid)
-    south, west = (row - 900) / 10, (col - 1800) / 10
-    return west, south, (col + 1 - 1800) / 10, (row + 1 - 900) / 10
+    r0, c0 = row - N_ROWS // 2, col - N_COLS // 2
+    return Bounds(west=c0 / 10, south=r0 / 10, east=(c0 + 1) / 10, north=(r0 + 1) / 10)
 
 
 def row_area_km2(row: int) -> float:
     """Area of any cell in this row (all cells in a row are equal)."""
+    row = _int(row, "row")
     if not 0 <= row < N_ROWS:
         raise ValueError(f"row out of range: {row}")
-    bottom = math.radians((row - 900) / 10)
-    top = math.radians((row + 1 - 900) / 10)
+    bottom = math.radians((row - N_ROWS // 2) / 10)
+    top = math.radians((row + 1 - N_ROWS // 2) / 10)
     return EARTH_RADIUS_KM**2 * math.radians(RES_DEG) * abs(math.sin(top) - math.sin(bottom))
 
 
@@ -105,6 +124,7 @@ def tile_id(lat: float, lon: float) -> int:
 
 def stratum_chain(lat: float, lon: float, month: int) -> list[str]:
     """Stratum ids to try in order: tile×month, tile all months, lat band×month, global×month."""
+    month = _int(month, "month")
     if not 1 <= month <= 12:
         raise ValueError(f"month out of range: {month}")
     tid = tile_id(lat, lon)

@@ -118,8 +118,9 @@ def test_rerun_replaces_partitions(ingested, tmp_path):
     second = ingest(files, out, reports, "mock", today=TODAY)
     assert len(read_clean(out)) == first["rows_kept"]
     assert second["report_path"] != first["report_path"]
-    ids = lambda: set(read_clean(out)["point_id"])  # noqa: E731
-    assert ids() == ids()
+    # Same ids as cleaning the same files from scratch.
+    fresh = set().union(*(set(clean(*read_firms_csv(f)[:2], "mock", TODAY)[0]["point_id"]) for f in files))
+    assert set(read_clean(out)["point_id"]) == fresh and second["already_stored"] == first["rows_kept"]
 
 
 # --- Unit rules from firms-input.md.
@@ -200,6 +201,65 @@ def test_duplicates_within_and_across_files(tmp_path):
     b = _csv(tmp_path, [MODIS_ROW | {"satellite": "A"}], "b.csv")  # same hotspot, other spelling
     r = ingest([a, b], tmp_path / "clean", tmp_path / "rep", "archive", today=TODAY)
     assert r["dropped"]["duplicate"] == 2 and r["rows_kept"] == 2
+
+
+def _ingest(tmp_path, rows, name, **kw):
+    return ingest([_csv(tmp_path, rows, name, **kw)], tmp_path / "clean", tmp_path / "rep", "archive", today=TODAY)
+
+
+def test_second_file_for_a_year_keeps_the_first(tmp_path):
+    # Two per-country files for the same year, ingested in two runs (R1 downloads).
+    _ingest(tmp_path, [MODIS_ROW], "2024_EGY.csv")
+    r = _ingest(tmp_path, [MODIS_ROW | {"latitude": "-40.84", "longitude": "-68.97"}], "2024_ARG.csv")
+    assert r["already_stored"] == 0 and len(read_clean(tmp_path / "clean")) == 2
+    again = _ingest(tmp_path, [MODIS_ROW], "2024_EGY.csv")  # re-run: nothing new
+    assert again["already_stored"] == 1 and len(read_clean(tmp_path / "clean")) == 2
+
+
+@pytest.mark.parametrize("order", [("std", "nrt"), ("nrt", "std")])
+def test_archive_copy_wins_over_nrt(tmp_path, order):
+    rows = {"std": MODIS_ROW | {"version": "6.1", "frp": "12.3"},
+            "nrt": MODIS_ROW | {"version": "6.1NRT", "frp": "99.9"}}
+    # Across files in one run, in either order.
+    paths = [_csv(tmp_path, [rows[k]], f"{k}.csv") for k in order]
+    r = ingest(paths, tmp_path / "one", tmp_path / "rep", "archive", today=TODAY)
+    assert r["dropped"]["duplicate"] == 1
+    assert read_clean(tmp_path / "one")["version"].tolist() == ["6.1"]
+    # Across runs, in either order.
+    for k in order:
+        ingest([tmp_path / f"{k}.csv"], tmp_path / "two", tmp_path / "rep", "archive", today=TODAY)
+    assert read_clean(tmp_path / "two")["version"].tolist() == ["6.1"]
+
+
+@pytest.mark.parametrize("change", [{"frp": "inf"}, {"scan": "inf"}, {"brightness": "-inf"},
+                                    {"latitude": "nan"}, {"instrument": "VIIRS"}])
+def test_non_finite_and_wrong_instrument_dropped(tmp_path, change):
+    df, dropped = _clean_rows(tmp_path, [MODIS_ROW | change])
+    assert len(df) == 0 and sum(dropped.values()) == 1
+
+
+def test_platform_end_date(tmp_path, monkeypatch):
+    import dataclasses
+    from types import SimpleNamespace
+
+    from almatafi import platforms
+    snpp = {**dataclasses.asdict(platforms.PLATFORMS["SNPP"]), "end": date(2026, 11, 2)}
+    monkeypatch.setitem(platforms.PLATFORMS, "SNPP", SimpleNamespace(**snpp))
+    rows = [VIIRS_ROW | {"acq_date": d} for d in ["2026-11-02", "2026-11-03"]]
+    raw, sensor, _ = read_firms_csv(_csv(tmp_path, rows))
+    df, dropped = clean(raw, sensor, "mock", date(2026, 11, 5))
+    assert len(df) == 1 and dropped["platform_out_of_range"] == 1
+
+
+def test_point_id_text_uses_python_floats():
+    import hashlib
+
+    from almatafi.ingest import point_ids
+    df = pd.DataFrame({"platform": ["Aqua"], "lat": [30.1], "lon": [31.2],
+                       "acq_datetime_utc": pd.to_datetime(["2024-10-15 11:30"]).tz_localize("UTC")})
+    want = hashlib.sha1(b"Aqua|30.1|31.2|2024-10-15T11:30:00Z").hexdigest()[:16]
+    assert point_ids(df) == [want]
+    assert point_ids(df.assign(lat=df["lat"].astype("float32").astype("float64").round(5))) == [want]
 
 
 def test_nrt_file_without_type(tmp_path):
