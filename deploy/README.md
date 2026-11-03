@@ -5,6 +5,40 @@
 | Frontend (static export) | Cloudflare Workers, static assets only | https://almatafi.monitorthesituations.com · backup https://almatafi.hamzaosama5645.workers.dev |
 | Backend (FastAPI) | Hamza's VPS, rootless Podman, behind a Cloudflare Tunnel | https://almatafi-api.monitorthesituations.com |
 
+Health check: https://almatafi-api.monitorthesituations.com/api/health. If the API is down, the site still answers for the two demo regions from `frontend/public/cache/`, with a banner.
+
+```
+merge to main ─▶ tests ─▶ deploy.yml ─┬─▶ frontend: next build ─▶ wrangler deploy ─▶ Cloudflare Workers
+                                      └─▶ backend: docker build ─▶ ghcr.io/khalidstark/almatafi-api:main
+                                                                        ▲ pulled every 5 min
+VPS, user almatafi (rootless Podman) ───────────────────────────────────┘
+  almatafi-api (no published port) ◀── almatafi-tunnel (cloudflared, outbound) ◀── Cloudflare
+```
+
+Why this setup: free, and no cold starts (Render's free plan sleeps and takes 30–60 s to wake). Chosen with Khalid on Nov 3; see TEAM.md Decisions.
+
+## Accounts, secrets and expiry dates
+
+No secret value is in git. Everything below is Hamza's unless noted.
+
+| What | Where it lives | Used for | Expires |
+|---|---|---|---|
+| Cloudflare account `3e9b425e…c314` | — | Workers, the tunnel, DNS for `monitorthesituations.com` | — |
+| Domain `monitorthesituations.com` | Cloudflare Registrar, auto-renew on | both hostnames | 2027-01-11 (renews) |
+| Cloudflare API token `almatafi-github-deploy` | GitHub secret `CLOUDFLARE_API_TOKEN` (Khalid's repo) | `wrangler deploy` from Actions: Workers, and Workers Routes on this zone only | 2027-02-28 |
+| `CLOUDFLARE_ACCOUNT_ID` | GitHub secret | same | — |
+| GitHub classic token, `read:packages` only | VPS: `~almatafi/.config/containers/auth.json` | pulling the private GHCR image | 2027-02-28 |
+| `GITHUB_TOKEN` (automatic) | Actions | pushing the image to GHCR | per run |
+| Tunnel credentials `cf01f586-….json` | VPS: `~almatafi/.cloudflared/` | running this one tunnel | — |
+| FIRMS `MAP_KEY` | VPS: `~almatafi/.config/almatafi/api.env` | `/api/nrt` and on-demand hotspots | — |
+
+**Rotating a token:** create the new one, put it where the table says, then delete the old one.
+- Cloudflare: update the GitHub secret, then re-run the deploy workflow.
+- GHCR: on the VPS, run `$A podman login ghcr.io --authfile /home/almatafi/.config/containers/auth.json -u <github user>` and paste the new token.
+- FIRMS: edit `api.env`, then `$A systemctl --user restart almatafi-api`.
+
+`$A` is the command prefix from "Everyday commands" below.
+
 ## Auto-deploy
 
 `.github/workflows/deploy.yml` runs after the `tests` workflow passes on `main`:
@@ -75,3 +109,20 @@ npx wrangler@4.156.2 deploy
 ## Real data (Nov 13)
 
 Set `ALMATAFI_DATA_URL` and `ALMATAFI_DATA_SHA256` in `api.env` and restart (`docs/runbook.md`). The bundle is downloaded again whenever the container is recreated, including after each auto-update; a data volume to avoid that is a decision for R2/R3.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| API returns **530** or **502** | 530: the tunnel isn't connected. 502: the tunnel is up but the API isn't. Check `$A systemctl --user status almatafi-api almatafi-tunnel` and the logs. Right after a restart, wait about 30 s: the API counts as started only after its first health check. |
+| The browser blocks API calls (**CORS**) | The site's origin is missing from `ALMATAFI_CORS_ORIGINS` in `api.env`. Add it and restart the API. |
+| Deploy job: `Invalid access token [code: 9109]` | The Cloudflare token isn't valid (yet). Check its validity window: `curl -s https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer <token>"` and look at `not_before` and `expires_on`. |
+| `podman auto-update` says **manifest unknown** or **unauthorized** | No image on GHCR yet, or the read token has expired. Log in again (see "Rotating a token"). |
+| A new image went out and the API kept the old one | That is the rollback working: the new image failed its health check. Find out why in `$A journalctl --user -u almatafi-api`, fix it, merge again. |
+
+Things that look odd but are deliberate (each one cost us an outage while testing):
+- **A private network, not a pod.** For a container in a pod, auto-update restarts the pod's unit. The pod starts fine even when the API inside it crashes, so nothing ever rolls back.
+- **The health check is in `almatafi-api.container`, not taken from the Dockerfile.** GitHub's build makes OCI images, and those drop `HEALTHCHECK`. Then `Notify=healthy` refuses to start the container at all.
+- **The `|| exit 1` at the end of `HealthCmd`.** Quadlet drops a closing quote when it's the last character of a value, which breaks the command.
+- **`config.yml` must be owned by `almatafi`, not root.** Rootless Podman can't hand a root-owned file to the container's user (the `:U` mount).
+- **Restart services with `install.sh` or `systemctl restart`,** not by removing containers by hand. Quadlet recreates them from the unit files.
