@@ -46,10 +46,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X25 animation jank and load freezes (landing globe, film, transitions, explorer entrance) — Hamza (with Claude), branch `hamza/x25-animation-jank`: fixes pushed, PR next
+- (nothing)
 
 ### In review (PR open, merge in this order)
-- (nothing)
+1. X25 animation jank and load freezes — Hamza (with Claude), PR #35
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
@@ -112,7 +112,7 @@ _Newest first. One entry per work session._
   - **Reveals, videos, nav** (`SmoothScroll.tsx`, `Nav.tsx`): reveals are opacity + lift only; the case films play only near the screen; the nav finds its tone with an IntersectionObserver instead of a hit test on every scroll frame.
   - An independent review of the diff found 4 issues, all fixed: the globe froze under thin smoke and the arriving page stayed blank until the smoke cleared (now asleep only while the smoke is opaque), a failed wait could keep the map away (now capped at 4 s), the nav strip didn't follow nav height changes, and maps arriving after dispose weren't released.
   - Visuals checked against the live site at the same story points (hero, Aqua, Delta, dive, explorer): identical. 45 frontend tests, lint, typecheck and build pass.
-- Next: review the PR. Check on a phone and in Safari (they take the same new paths, untested there).
+- Next: review PR #35. Check on a phone and in Safari (they take the same new paths, untested there).
 - Broken / blocked: one ~290 ms task remains at load on screens ≥1100 px: uploading the 8K day map to the GPU, while the globe is still hidden. Using the 4K map everywhere would remove it, at some sharpness on big screens.
 
 ### Nov 3 — Hamza (with Claude) (2)
