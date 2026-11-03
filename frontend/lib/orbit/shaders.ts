@@ -63,7 +63,9 @@ void main() {
   // A warm band along the terminator, then the atmosphere's inner rim.
   float term = exp(-pow(ndl / 0.08, 2.0));
   col += vec3(0.9, 0.32, 0.08) * term * 0.035;
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+  // Clamped: dot(N, V) can round a hair above 1 facing the camera, and pow() of a negative
+  // base is NaN on some GPUs, which the bloom then spreads into a black frame.
+  float fres = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.6);
   vec3 atm = mix(vec3(1.0, 0.42, 0.16), vec3(0.32, 0.62, 1.0), smoothstep(-0.05, 0.35, ndl));
   col += atm * fres * smoothstep(-0.25, 0.3, ndl) * 0.85 * uRim;
 

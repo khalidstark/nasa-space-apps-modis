@@ -41,4 +41,4 @@ Styling is plain CSS with the mockup's tokens (`app/globals.css`) rather than Ta
 
 ## Deploy (I1)
 
-Vercel, from `frontend/`: set `NEXT_PUBLIC_API_URL` to the backend's URL, and add the Vercel domain to the backend's `ALMATAFI_CORS_ORIGINS`. Without the backend, the two demo regions still work from `public/cache/`.
+Cloudflare Workers, static files only (`output: "export"` in `next.config.ts`, `wrangler.jsonc`). GitHub Actions builds and deploys it on every merge to `main`, with `NEXT_PUBLIC_API_URL=https://almatafi-api.monitorthesituations.com`. A new site origin must be added to the backend's `ALMATAFI_CORS_ORIGINS`. Without the backend, the two demo regions still work from `public/cache/`. Details, and deploying by hand: [`deploy/README.md`](../deploy/README.md).
