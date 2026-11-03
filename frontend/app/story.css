@@ -14,8 +14,10 @@
   linear-gradient(180deg, rgba(5, 7, 11, .55) 0%, rgba(5, 7, 11, 0) 22%, rgba(5, 7, 11, 0) 78%, rgba(5, 7, 11, .6) 100%);
   transition: opacity .8s; }
 .story[data-phase="film"] .stage-shade, .story[data-phase="light"] .stage-shade { opacity: .35; }
-.story[data-phase="light"] .stage-grain { opacity: 0; }
-.stage-grain { pointer-events: none; opacity: .09; mix-blend-mode: overlay; transition: opacity .6s;
+/* Grain on its own layer so the stepped drift stays on the compositor; stopped when hidden, off screen or under the smoke. */
+.story[data-phase="light"] .stage-grain { opacity: 0; animation-play-state: paused; }
+.story[data-offstage] .stage-grain, html.warping .stage-grain { animation-play-state: paused; }
+.stage-grain { pointer-events: none; opacity: .09; mix-blend-mode: overlay; transition: opacity .6s; will-change: transform;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   animation: grain 0.9s steps(6) infinite; }
 @keyframes grain { 0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -3%); } 60% { transform: translate(-2%, -1%); } 80% { transform: translate(3%, 3%); } 100% { transform: translate(0, 0); } }

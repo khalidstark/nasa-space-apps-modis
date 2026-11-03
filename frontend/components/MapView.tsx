@@ -122,11 +122,13 @@ export default function MapView({ hotspots, loading }: Props) {
   const [imagery, setImagery] = useState(false);
   const { shape, aoiLabel, month, hotspot, setAoi, selectHotspot } = useSelection();
 
-  // Create the map once, when its style has arrived.
+  // Create the map once, when its style has arrived and the page has settled.
   useEffect(() => {
     let cancelled = false;
     let m: maplibregl.Map | null = null;
-    loadStyle().then((style) => {
+    // The wait is a nicety: an error or a stuck animation must not keep the map away for good.
+    const waited = Promise.race([settled(el.current).catch(() => {}), new Promise((done) => setTimeout(done, 4000))]);
+    Promise.all([loadStyle(), waited]).then(([style]) => {
       if (cancelled || !el.current) return;
       const start = useSelection.getState().shape;
       opened.current = start;
@@ -276,6 +278,25 @@ export default function MapView({ hotspots, loading }: Props) {
     </figcaption>
     </figure>
   );
+}
+
+// Building the map (WebGL context, shader programs, first tiles) blocks the main thread for about
+// a second, so it waits for the page transition's smoke to clear (WarpOverlay drops html.warping),
+// for the explorer's entrance to finish (nothing to wait for with reduced motion), then for an
+// idle moment. The sky's slow fade runs on the compositor and is all but done by then.
+async function settled(node: Element | null) {
+  const html = document.documentElement;
+  if (html.classList.contains("warping")) await new Promise<void>((done) => {
+    const mo = new MutationObserver(() => { if (!html.classList.contains("warping")) { mo.disconnect(); done(); } });
+    mo.observe(html, { attributes: true, attributeFilter: ["class"] });
+  });
+  const busy = node?.closest(".explorer")?.getAnimations({ subtree: true }).filter((a) =>
+    a.effect?.getComputedTiming().endTime !== Infinity && !(a instanceof CSSAnimation && a.animationName === "xp-sky")) ?? [];
+  await Promise.allSettled(busy.map((a) => a.finished));
+  await new Promise<void>((done) => {
+    if ("requestIdleCallback" in window) requestIdleCallback(() => done(), { timeout: 500 });
+    else setTimeout(done, 50); // Safari
+  });
 }
 
 function fit(m: maplibregl.Map, shape: Shape) {

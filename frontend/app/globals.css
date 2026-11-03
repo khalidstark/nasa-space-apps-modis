@@ -111,7 +111,8 @@ footer.site { border-top: 1px solid var(--line); padding-top: 28px; padding-bott
 
 /* Page transition (WarpOverlay) */
 .warp { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1000; pointer-events: none; }
-html.warping main, html.warping .explorer { transition: transform .85s cubic-bezier(.55, 0, .75, .2), filter .85s; transform: scale(1.06); filter: blur(3px) brightness(1.15); }
+/* Transform only: a full-page blur re-rasterized the WebGL canvas and every backdrop-filter under the smoke each frame. */
+html.warping main, html.warping .explorer { transition: transform .85s cubic-bezier(.55, 0, .75, .2); transform: scale(1.06); }
 @media (max-width: 520px) {
   .nav-inner { flex-wrap: nowrap; gap: 12px; padding-top: 10px; padding-bottom: 10px; }
   .nav-float .nav-links { gap: 14px; font-size: 14px; flex-wrap: nowrap; }
