@@ -90,9 +90,17 @@ def test_error_shapes_for_bad_bodies(tmp_path):
     assert r.status_code == 400 and r.json()["error"]["code"] == "bad_request"
     r = client.post("/api/_probe", content=b"{not json")
     assert r.status_code == 400 and r.json()["error"]["code"] == "bad_request"
+    r = client.post("/api/_probe", content=b"{not json", headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json()["error"]["message"] == "body: JSON decode error"  # not the offset
     r = client.post("/api/_probe", json={"aoi": {"type": "bbox", "bbox": [0, 1, 1, 0]}})
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_aoi"
     r = client.post("/api/_probe", json={"aoi": {"type": "region", "region_id": "x"}})
     assert r.status_code == 404 and r.json()["error"]["details"] == {"region_id": "x"}
     r = client.post("/api/_probe", json={"aoi": {"type": "region", "region_id": "rio-negro"}})
     assert r.status_code == 200 and r.json()["cells"] == 38 * 23
+
+
+def test_wrong_method_keeps_the_allow_header(tmp_path):
+    r = _client(tmp_path).post("/api/health")
+    assert r.status_code == 405 and r.json()["error"]["code"] == "bad_request"
+    assert r.headers["allow"] == "GET"
