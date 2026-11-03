@@ -69,12 +69,21 @@ def test_auto_picks_the_best_model(run):
     assert v["overall"]["r2"] > 0.8  # 0.85 on this 2-region mock, 0.98 on all 6 regions
 
 
+def test_placebo_years_would_catch_a_real_2012_step():
+    """Placebo windows stay inside one era, so a step at 2012 shows up as 2012 alone."""
+    from almatafi.harmonize.validate import placebo_breaks
+    flat = pd.Series(100.0, index=range(2001, 2026))
+    stepped = flat.where(flat.index < 2012, 150.0)
+    assert set(placebo_breaks(flat).values()) == {1.0}
+    assert _jump(stepped) == 1.5 and set(placebo_breaks(stepped).values()) == {1.0}
+
+
 def test_placebo_years_and_season_shape(run):
     """X14: 2012 should look like any other year in the harmonized series, and the season
     should keep its shape across the switch."""
     _, _, v = run
     placebo = v["break_test"]["placebo_ratios_harmonized"]
-    assert set(placebo) <= {"2006", "2008", "2016", "2019"} and len(placebo) >= 3
+    assert set(placebo) == {"2005", "2007", "2017", "2020"}
     assert all(m["r2_1deg"] is not None for m in v["by_model"])
     sc = v["season_check"]
     assert sc["corr_month_shares"] > 0.8  # peak months can differ when two regions peak close together

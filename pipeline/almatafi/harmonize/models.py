@@ -150,12 +150,15 @@ def fit(pairs: pd.DataFrame, model: str) -> pd.DataFrame:
             p = p.join(got.rename("pred_sum"))
             p["s"] = np.where(p["pred_sum"] > 0, p["sy"] / p["pred_sum"], 1.0)
         out.append(p)
-    if not out:
-        return pd.DataFrame()
-    fitted = pd.concat(out)
+    fitted = pd.concat(out) if out else pd.DataFrame()
     fitted = fitted[~fitted.index.duplicated()]
     if model == "M3":
-        fitted.attrs["small"], fitted.attrs["mean_x"] = small_climatology(pairs)
+        if len(pairs):
+            fitted.attrs["small"], fitted.attrs["mean_x"] = small_climatology(pairs)
+        else:  # nothing to learn from: no small fires, every tile at its (zero) mean
+            idx = lambda *n: pd.MultiIndex.from_arrays([[]] * len(n), names=list(n))  # noqa: E731
+            fitted.attrs["small"] = pd.Series([], index=idx("cell_id", "month", "daynight"), dtype=float, name="small")
+            fitted.attrs["mean_x"] = pd.Series([], index=idx("tile", "month", "daynight"), dtype=float, name="mean_x")
     return fitted
 
 
