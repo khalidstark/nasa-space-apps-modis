@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X15 cinematic UI (Phase 5 started early at Khalid's request): Higgsfield shots, new fire globe, scroll story, NASA satellite models, landing + Method + Explorer restyle — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -73,6 +73,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 30. X12 explorer redesign — PR #30
 31. X13 backend and pipeline bug fixes — PR #31
 32. X14 harmonization v2 from the literature — PR #32
+33. X15 cinematic UI (Phase 5, started early) — PR #33
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -96,6 +97,19 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (32)
+- Did: X15, Phase 5 UI polish started early because Khalid asked for it ("change all that UI with the help of Higgsfield": the fire planet, scroll interactivity, 3D models). The Oct 31 decision said polish waits for real data; that call is now Khalid's, so it is noted here, not changed in Decisions.
+  - **Globe:** a new three.js scene replaces globe.gl. A shader Earth (GIBS Blue Marble NG day, VIIRS Black Marble night, clouds, water glint, terminator, atmosphere) with bloom. The fires are **one real FIRMS week** (27 Oct to 3 Nov 2026, the public NRT 7-day files, cleaned like the pipeline): MODIS 58,127 vs VIIRS NOAA-20 300,095 detections (5.16×), Nile Delta 7 vs 88. City lights stay faint and cool so warm glows always mean fire. `scripts/globe-fires.mjs` rebuilds it; `lib/fires.test.ts` checks it against the printed numbers.
+  - **3D models:** Aqua and Suomi NPP from NASA 3D Resources (meshopt + WebP, 0.65 MB), on sun-synchronous orbits with scanning swaths that light up the fires under them. Terra's NASA model points to texture files that aren't published, so it is left out.
+  - **Landing story:** a sticky stage under 8 chapters. Hero, the week, a tracking shot on Aqua (MODIS), then Suomi NPP (VIIRS), the 2012 jump, the Delta. Then a scroll-scrubbed Higgsfield film dives from orbit into the Delta's straw fires and flies through the smoke into the light sections: steps with the Delta's mini calendar, the proof chart drawn on scroll, case films, portraits, FAQ, closing band.
+  - **Method:** the camera tracks Aqua, then Suomi NPP; drawings for pixel size, the MODIS detection floor and overpass times; scroll reveals.
+  - **Explorer:** restyled only (glass toolbar, the answer over a faint scene of the place, softer panels, glow on the heaviest months); behaviour unchanged.
+  - **Transitions:** every site button leaves through the smoke and the next page clears out of it (no wipes). Lenis smooth scroll + GSAP reveals on the story pages.
+  - **Higgsfield:** 8 Soul Cinema stills, a Kling 3.0 first/last-frame dive, 3 Kling 2.5 loops, **$1.42** of a $5 cap (`design/higgsfield/`). Every generated scene and portrait is labelled on the page, and the FAQ says what is real.
+  - Reduced motion and no-WebGL get still images; numbers are in the HTML. 60 fps headless; the scene drops resolution by itself when frames are slow. Checked at 1440 px and 390 px. 41 frontend tests, build clean.
+- Next: partner, this rewrites your area again; change anything you don't like. On Nov 13 rerun `node scripts/globe-fires.mjs` for a fresh week before the demo.
+- Broken / blocked: the backend wasn't running here (port 8000 is taken by another app), so the explorer was checked on the offline demo copy only.
 
 ### Nov 3 — Khalid (31)
 - Did: X14, harmonization v2, after a literature review (sources in `docs/method.md` §8).
