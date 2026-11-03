@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X8 submission drafts: Space Apps project page text, 7 slides, 30 s video, docs/method.md (R6 prep) — Khalid
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -66,6 +66,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 23. U2 map, drawing, place search — PR #23
 24. U5 exports, share link, offline fallback — PR #24
 25. U6 landing page + Method page — PR #25
+26. X8 submission drafts + docs/method.md — PR #26
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -89,6 +90,14 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (25)
+- Did: X8.
+  - `docs/submission.md` drafts the Space Apps project page (title, summary, details, NASA data used, AI disclosure, links), the 7 slides and the 30 second video, matching the Cairo rules (30 s video or exactly 7 slides, local form first).
+  - `docs/method.md` is the full method, mock numbers marked, ready for R6 to swap in the real ones.
+  - `docs/registration.md` on main is now short and plain.
+- Next: X9, a Nov 13 runbook with one script that runs fetch → ingest → grid → harmonize → cache → bundle, tested end to end on mock.
+- Broken / blocked: every `[real]` in submission.md waits for R2.
 
 ### Nov 3 — Khalid (24)
 - Did: U6.
