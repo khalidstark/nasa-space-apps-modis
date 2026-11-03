@@ -17,8 +17,8 @@ export function SeriesChart({ years, raw, harmonized, mock }: SeriesProps) {
   return (
     <figure className="card chart">
       <div className="legend">
-        <span><i style={{ width: 28, borderTop: "3px dashed #E0661A" }} />Raw MODIS then VIIRS, glued together</span>
-        <span><i style={{ width: 28, height: 3, background: "#1F5FD6" }} />Harmonized (our record)</span>
+        <span><i style={{ width: 28, borderTop: "3px dashed #8C7B68" }} />Raw MODIS then VIIRS, glued together</span>
+        <span><i style={{ width: 28, height: 3, background: "#C8501A" }} />Harmonized (our record)</span>
         {mock && <span className="mono tag">Mock data until Nov 13</span>}
       </div>
       <div style={{ position: "relative" }}>
@@ -26,10 +26,10 @@ export function SeriesChart({ years, raw, harmonized, mock }: SeriesProps) {
              aria-label={`Yearly hotspot totals ${years[0]}–${years.at(-1)}. Raw counts jump at 2012; the harmonized series stays continuous.`}>
           <line x1="0" y1={bottom} x2={W} y2={bottom} stroke="#D5DCE6" />
           <line x1="0" y1={(top + bottom) / 2} x2={W} y2={(top + bottom) / 2} stroke="#EDF1F6" />
-          <rect x={xs} y={top} width={W - xs} height={bottom - top} fill="#EEF4FF" />
-          <line x1={xs} y1={top} x2={xs} y2={bottom} stroke="#8FA6CC" strokeWidth="1.5" strokeDasharray="4 4" />
-          <path d={path(raw)} fill="none" stroke="#E0661A" strokeWidth="3" strokeDasharray="8 6" />
-          <path d={path(harmonized)} fill="none" stroke="#1F5FD6" strokeWidth="3.5" />
+          <rect x={xs} y={top} width={W - xs} height={bottom - top} fill="#FBF1E6" />
+          <line x1={xs} y1={top} x2={xs} y2={bottom} stroke="#C9B49A" strokeWidth="1.5" strokeDasharray="4 4" />
+          <path d={path(raw)} fill="none" stroke="#8C7B68" strokeWidth="3" strokeDasharray="8 6" />
+          <path d={path(harmonized)} fill="none" stroke="#C8501A" strokeWidth="3.5" />
         </svg>
         <div className="chart-note" style={{ left: `${(xs / W) * 100 + 1}%` }}>
           <strong>2012: VIIRS arrives.</strong> Raw counts leap; same fires, sharper eyes.
@@ -62,7 +62,7 @@ export function ScatterChart({ pairs }: ScatterProps) {
           <text x={pad - 4} y={S - p(t) + 3} textAnchor="end">{t >= 1000 ? `${t / 1000}k` : t}</text>
         </g>
       ))}
-      {pairs.map(([m, v], i) => <circle key={i} cx={p(m)} cy={S - p(v)} r="1.6" fill="#1F5FD6" fillOpacity="0.35" />)}
+      {pairs.map(([m, v], i) => <circle key={i} cx={p(m)} cy={S - p(v)} r="1.6" fill="#C8501A" fillOpacity="0.35" />)}
       <text x={S / 2} y={S - 4} textAnchor="middle" fontSize="10" fill="#3E4A5E">MODIS Aqua detections</text>
       <text x={10} y={S / 2} textAnchor="middle" fontSize="10" fill="#3E4A5E" transform={`rotate(-90 10 ${S / 2})`}>VIIRS S-NPP detections</text>
     </svg>
