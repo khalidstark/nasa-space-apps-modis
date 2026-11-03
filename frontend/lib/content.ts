@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Hotspots, Validation } from "./api.ts";
+import type { Validation } from "./api.ts";
 
 const CACHE = join(process.cwd(), "public", "cache");
 
@@ -26,19 +26,29 @@ export function isMock(dataVersion: string | undefined): boolean {
   return !dataVersion || dataVersion.startsWith("mock");
 }
 
-export type GlobePoint = { lat: number; lng: number; frp: number };
+export type FireWeek = {
+  dates: [string, string];
+  sensors: Record<"modis" | "viirs", { label: string; rows: number; detections: number; cells: number }>;
+  ratio_viirs_vs_modis: number;
+  regions: Record<string, { modis: number; viirs: number }>;
+};
 
-/** The demo regions' showcase-month hotspots, thinned for the landing globe. */
-export function globePoints(max = 1500): GlobePoint[] {
-  const pts: GlobePoint[] = [];
-  for (const id of ["nile-delta", "rio-negro"]) {
-    const c = read<{ hotspots: Record<string, Hotspots | null> }>(`${id}.json`);
-    for (const fc of Object.values(c?.hotspots ?? {})) {
-      for (const f of fc?.features ?? []) {
-        pts.push({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], frp: f.properties.frp ?? 1 });
-      }
-    }
+/** The landing globe's real FIRMS week (scripts/globe-fires.mjs). */
+export function fireWeek(): FireWeek | null {
+  try {
+    return JSON.parse(readFileSync(join(process.cwd(), "public", "globe", "fires.json"), "utf8")) as FireWeek;
+  } catch {
+    return null;
   }
-  const step = Math.max(1, Math.ceil(pts.length / max));
-  return pts.filter((_, i) => i % step === 0);
+}
+
+export type MiniCalendar = { years: number[]; matrix: (number | null)[][]; max: number };
+
+/** A demo region's harmonized calendar from the offline copy, for the landing's small preview. */
+export function demoCalendar(id = "nile-delta"): MiniCalendar | null {
+  const c = read<{ calendar: { harmonized: { detections: { years: number[]; matrix: (number | null)[][] } } } }>(`${id}.json`);
+  const cal = c?.calendar?.harmonized?.detections;
+  if (!cal) return null;
+  const max = Math.max(...cal.matrix.flat().map((v) => v ?? 0));
+  return { years: cal.years, matrix: cal.matrix, max };
 }
