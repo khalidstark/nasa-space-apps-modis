@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "shapely>=2.0",
     "pyproj>=3.6",
+    "rasterio>=1.4",
 ]
 
 [dependency-groups]
