@@ -32,18 +32,18 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
+- Phase 1 (Oct 31 → Nov 2): F2 mostly done Nov 3: real FIRMS files (MODIS 2010 for Egypt, Argentina, Chile; VIIRS S-NPP and NOAA-20 2019 for Egypt) ingest with nothing dropped (`docs/reviews/pr-08-h1-align.md`). Khalid to confirm and close it
 - Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
-- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
-- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Also build coverage from the global data, not the build's own detections (small builds show quiet days as unobserved). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
+- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md` · X21 coverage for regional builds: a day counts as observed only if the platform had a hotspot in the build's own area, so in small areas quiet days look like outages and H1 drops those months from the fits (two-region mock: Terra→Aqua keeps 6 of 108 months). The Nov 13 three-country build is fine (real Aqua 2010 has a hotspot on almost every day), but Egypt alone has hotspots on 121 of 365 days. Build coverage from global data or the platforms' operating days, or at least warn when a fit loses many months. Details: `docs/reviews/pr-08-h1-align.md`
+- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Details: `docs/reviews/pr-06-b1-api.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#7 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on the first real file, Nov 13 (MODIS coordinate decimals, NOAA-20/21 start dates) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · rename one of the two X15s
+- **Open from the PR #1–#8 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #8 review: Board items and notes (no code fixes needed) — Hamza, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. H1 overpass alignment + strata — PR #8 (`main` merged in)
@@ -97,6 +97,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (9)
+- Did: reviewed PR #8 (`docs/reviews/pr-08-h1-align.md`). No code fixes needed. Found that small builds lose most quiet months from the fits because coverage comes from the build's own detections (X21, before Nov 13). Harmonize memory added to X18. PR #1 finding #17 answered: January 2012 is converted Aqua. Checked real FIRMS files (most of F2): MODIS 2010 for Egypt, Argentina and Chile (71,180 rows) and VIIRS 2019 for Egypt (67,424 rows) ingest with nothing dropped; NOAA-20 starts 2018-04-01 as `platforms.py` says; MODIS coordinates have up to 4 decimals like the mock. Merged `main` into PR #8.
+- Next: Khalid confirms F2 and picks up X21; review PR #9 (H2 conversion models + harmonized product).
+- Broken / blocked: nothing. Note: 70% of Egypt's 2019 VIIRS detections are static sources (type 2), so the static mask matters a lot for the Nile Delta live layer, which has no type.
 
 ### Nov 3 — Hamza (8)
 - Did: reviewed PR #7 (9 findings, `docs/reviews/pr-07-b2-endpoints.md`). No code fixes needed here: three contract gaps (status with fewer than 3 baseline years, raw MODIS adding Terra and Aqua, calendar vs hotspots counting different satellites) are already fixed by X13 (PR #31). Added the hotspot filter's fixed MODIS threshold and the SQL data paths to the open-items line. PR #1 finding #20 answered. The calendar query takes ~0.6 s on one CPU over a 100M-row grid. Merged `main` into PR #7.
