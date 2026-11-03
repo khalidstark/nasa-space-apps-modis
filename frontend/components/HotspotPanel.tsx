@@ -23,7 +23,9 @@ export default function HotspotPanel({ data, loading, error, selected, onSelect 
       {selected ? <Details h={selected} /> : <p className="hint" style={{ fontSize: 13 }}>Click a dot on the map, or one of the strongest fires below.</p>}
       {error && (
         <p className="hint" style={{ fontSize: 13 }}>
-          {error.code === "data_unavailable" ? "Individual hotspots aren't loaded for this area." : error.message}
+          {error.code === "data_unavailable"
+            ? "Individual hotspots are stored for the demo regions only; for other areas they load live for up to 31 days when the server has a FIRMS key."
+            : error.message}
         </p>
       )}
       {loading && !data && <p className="hint" style={{ fontSize: 13 }}>Loading hotspots…</p>}
@@ -33,6 +35,7 @@ export default function HotspotPanel({ data, loading, error, selected, onSelect 
             {fmt(data.total)} hotspots this month{data.truncated ? ` (showing the newest ${fmt(data.features.length)})` : ""}.
             {data.total === 0 && " No detections doesn't always mean no fire: clouds and smoke hide fires from satellites."}
           </p>
+          {data.on_demand && <p className="muted" style={{ fontSize: 13, margin: 0 }}>Fetched live from NASA FIRMS for this area.</p>}
           {top.length > 0 && (
             <ol className="toplist">
               {top.map((f) => {

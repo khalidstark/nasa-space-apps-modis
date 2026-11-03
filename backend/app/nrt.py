@@ -36,8 +36,15 @@ from app.routes import _resolve, _today, feature
 router = APIRouter(prefix="/api")
 log = logging.getLogger(__name__)
 
-FIRMS_API = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+FIRMS = "https://firms.modaps.eosdis.nasa.gov/api"
+FIRMS_API = f"{FIRMS}/area/csv"
 SOURCES = {"MODIS": ("MODIS_NRT",), "VIIRS": ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")}
+# Standard processing (older dates), and the first day each source has data.
+SP_SOURCES = {"MODIS": ("MODIS_SP",), "VIIRS": ("VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP")}
+SOURCE_START = {"MODIS_SP": date(2000, 11, 1), "VIIRS_SNPP_SP": date(2012, 1, 20), "VIIRS_NOAA20_SP": date(2018, 4, 1),
+                "VIIRS_NOAA21_SP": date(2023, 3, 1), "VIIRS_NOAA20_NRT": date(2018, 4, 1), "VIIRS_NOAA21_NRT": date(2023, 3, 1)}
+SP_LAG_DAYS = 120              # if data_availability can't be read: standard data ends about 4 months back
+AVAILABILITY_TTL_S = 6 * 3600
 MAX_DAYS_PER_CALL = 5          # FIRMS DAY_RANGE limit
 CACHE_TTL_S = 15 * 60
 CACHE_MAX = 32               # answers can be tens of MB; the free host has 512 MB
@@ -59,12 +66,29 @@ class NrtRequest(BaseModel):
 
 def windows(today: date, days: int) -> list[tuple[date, int]]:
     """(first day, length) chunks of at most 5 days covering today − (days − 1) … today."""
-    first, out = today - timedelta(days=days - 1), []
-    while first <= today:
-        n = min(MAX_DAYS_PER_CALL, (today - first).days + 1)
+    return span_windows(today - timedelta(days=days - 1), today)
+
+
+def span_windows(first: date, last: date) -> list[tuple[date, int]]:
+    """(first day, length) chunks of at most 5 days covering first … last."""
+    out = []
+    while first <= last:
+        n = min(MAX_DAYS_PER_CALL, (last - first).days + 1)
         out.append((first, n))
         first += timedelta(days=n)
     return out
+
+
+def plan(sensors, first: date, last: date, sp_until: date) -> list[tuple[str, date, int]]:
+    """(source, first day, days) for a date range: standard products up to `sp_until`,
+    NRT after it, and no requests before a satellite flew."""
+    calls = []
+    for s in sorted(set(sensors)):
+        for kind, lo, hi in (("sp", first, min(last, sp_until)), ("nrt", max(first, sp_until + timedelta(days=1)), last)):
+            for src in (SP_SOURCES if kind == "sp" else SOURCES)[s]:
+                lo_src = max(lo, SOURCE_START.get(src, lo))
+                calls += [(src, a, n) for a, n in span_windows(lo_src, hi)]
+    return calls
 
 
 def boxes(geometry) -> list[tuple[float, float, float, float]]:
@@ -88,6 +112,7 @@ class Firms:
         self.lock = threading.Lock()
         self.spent: deque[float] = deque()
         self.cache: OrderedDict[tuple, tuple[float, pd.DataFrame, str]] = OrderedDict()
+        self.availability: tuple[float, date] | None = None
 
     @property
     def enabled(self) -> bool:
@@ -131,6 +156,64 @@ class Firms:
             if hit and hit[0] > self.clock():
                 self.cache.move_to_end(key)
                 return hit[1], hit[2]
+        query = self._boxes(geometry)
+        calls = [(src, box, first, n) for s in sorted(set(sensors)) for src in SOURCES[s]
+                 for box in query for first, n in windows(today, days)]
+        self._book(len(calls))
+        df = self._collect(calls, geometry, today)
+        fetched_at = now_utc()
+        with self.lock:
+            self.cache[key] = (self.clock() + CACHE_TTL_S, df, fetched_at)
+            if len(self.cache) > CACHE_MAX:
+                self.cache.popitem(last=False)
+        return df, fetched_at
+
+    def sp_until(self, today: date) -> date:
+        """Last day of standard processing (the older of MODIS and S-NPP), from FIRMS's
+        data_availability, cached; on any failure, today minus SP_LAG_DAYS."""
+        with self.lock:
+            hit = self.availability
+            if hit and hit[0] > self.clock():
+                return hit[1]
+        until = today - timedelta(days=SP_LAG_DAYS)
+        try:
+            self._book(1)
+            r = self.client.get(f"{FIRMS}/data_availability/csv/{self.key}/all")
+            if r.status_code == 200:
+                rows = pd.read_csv(io.BytesIO(r.content), dtype=str)
+                ends = rows.set_index(rows["data_id"].str.strip())["max_date"]
+                until = min(date.fromisoformat(ends[k].strip()) for k in ("MODIS_SP", "VIIRS_SNPP_SP"))
+            else:
+                log.warning("FIRMS data_availability: HTTP %s", r.status_code)
+        except ApiError:
+            raise
+        except Exception as e:  # noqa: BLE001: any odd answer falls back to the usual lag
+            log.warning("FIRMS data_availability: %s", type(e).__name__)
+        with self.lock:
+            self.availability = (self.clock() + AVAILABILITY_TTL_S, until)
+        return until
+
+    def fetch_range(self, geometry, sensors: list[str], first: date, last: date, today: date) -> pd.DataFrame:
+        """Clean points (unfiltered) for any date range, standard or NRT as FIRMS has them.
+        Used for areas without stored points (PLAN.md §3). Cached like `fetch`."""
+        key = ("range", hashlib.sha256(shapely.to_wkb(geometry)).hexdigest(), tuple(sorted(set(sensors))), first, last)
+        with self.lock:
+            hit = self.cache.get(key)
+            if hit and hit[0] > self.clock():
+                self.cache.move_to_end(key)
+                return hit[1]
+        query = self._boxes(geometry)
+        calls = [(src, box, a, n) for src, a, n in plan(sensors, first, last, self.sp_until(today)) for box in query]
+        self._book(len(calls))
+        df = self._collect(calls, geometry, today)
+        with self.lock:
+            self.cache[key] = (self.clock() + CACHE_TTL_S, df, now_utc())
+            if len(self.cache) > CACHE_MAX:
+                self.cache.popitem(last=False)
+        return df
+
+    @staticmethod
+    def _boxes(geometry):
         query = boxes(geometry)
         widest = max(geodesic_area_km2(shapely.box(*b)) for b in query)
         if widest > MAX_BOX_KM2:
@@ -138,22 +221,16 @@ class Firms:
             # is queried by bbox: refuse rather than download everything inside it.
             raise ApiError(422, "too_large", "This shape's bounding box is too large for live hotspots; "
                            "draw a more compact area.", {"bbox_area_km2": round(widest), "limit_km2": MAX_BOX_KM2})
-        calls = [(src, box, first, n) for s in sorted(set(sensors)) for src in SOURCES[s]
-                 for box in query for first, n in windows(today, days)]
-        self._book(len(calls))
-        frames = [self._parse(self._call(*c), c[0], today) for c in calls]
-        frames = [f for f in frames if len(f)]
+        return query
+
+    def _collect(self, calls, geometry, today: date) -> pd.DataFrame:
+        frames = [f for f in (self._parse(self._call(*c), c[0], today) for c in calls) if len(f)]
         df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
         if len(df):
             df = df.drop_duplicates("point_id")
             # Only what's inside the shape is kept (and cached), not the whole bbox.
             df = df[shapely.contains_xy(geometry, df["lon"].to_numpy(), df["lat"].to_numpy())].reset_index(drop=True)
-        fetched_at = now_utc()
-        with self.lock:
-            self.cache[key] = (self.clock() + CACHE_TTL_S, df, fetched_at)
-            if len(self.cache) > CACHE_MAX:
-                self.cache.popitem(last=False)
-        return df, fetched_at
+        return df
 
     @staticmethod
     def _parse(body: bytes, source: str, today: date) -> pd.DataFrame:
@@ -165,7 +242,7 @@ class Firms:
             # e.g. "Invalid MAP_KEY." or an HTML maintenance page; never log the body or the URL.
             log.warning("FIRMS %s: not a FIRMS CSV (%d bytes)", source, len(body))
             raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"}) from None
-        rows, _ = clean(raw, sensor, "nrt", today)
+        rows, _ = clean(raw, sensor, "auto", today)  # `nrt` or `archive` per row, from its version
         return rows
 
 

@@ -1,7 +1,7 @@
 """X6: POST /api/nrt against a fake FIRMS area API. Nothing here touches the network."""
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 import pandas as pd
@@ -202,3 +202,97 @@ def test_cache_holds_only_points_inside_the_shape(tmp_path, fake):
     c.post("/api/nrt", json={"aoi": DELTA, "days": 7, "include_filtered": True})
     (_, df, _), = app.state.firms.cache.values()
     assert len(df) == 5 and df["lat"].between(30.5, 31.5).all()
+
+
+# --- X10: on-demand hotspots for areas without stored points.
+
+from app.nrt import plan  # noqa: E402
+
+AVAIL = ("data_id,min_date,max_date\nMODIS_SP,2000-11-01,2026-06-30\nVIIRS_SNPP_SP,2012-01-20,2026-05-31\n"
+         "MODIS_NRT,2026-05-01,2026-11-03\n")
+
+
+class FakeArchive:
+    """Area API + data_availability. Answers rows dated inside each request's window."""
+
+    def __init__(self, avail=AVAIL, avail_status=200):
+        self.avail, self.avail_status, self.calls = avail, avail_status, []
+
+    def handler(self, request: httpx.Request):
+        parts = request.url.path.split("/")
+        if parts[2] == "data_availability":
+            self.calls.append(("availability",))
+            return httpx.Response(self.avail_status, content=self.avail.encode())
+        source, days, first = parts[5], int(parts[7]), date.fromisoformat(parts[8])
+        self.calls.append((source, days, first))
+        if source.startswith("MODIS"):
+            ver = "6.1" if source.endswith("_SP") else "6.1NRT"
+            rows = "".join(modis(10.5, 20.5, day=(first + timedelta(days=i)).isoformat(), conf="80")
+                           for i in range(days))
+            return httpx.Response(200, content=(MODIS_HEAD + rows.replace("6.1NRT", ver)).encode())
+        return httpx.Response(200, content=b"")
+
+
+def test_plan_splits_standard_and_nrt_and_skips_satellites_not_yet_flying():
+    calls = plan(["MODIS", "VIIRS"], date(2026, 5, 28), date(2026, 6, 3), sp_until=date(2026, 5, 31))
+    assert ("MODIS_SP", date(2026, 5, 28), 4) in calls and ("MODIS_NRT", date(2026, 6, 1), 3) in calls
+    assert {c[0] for c in calls} == {"MODIS_SP", "MODIS_NRT", "VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP",
+                                     "VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"}
+    old = plan(["MODIS", "VIIRS"], date(2015, 7, 1), date(2015, 7, 31), sp_until=date(2026, 5, 31))
+    assert {c[0] for c in old} == {"MODIS_SP", "VIIRS_SNPP_SP"}      # no NOAA-20/21 in 2015, no NRT
+    assert sum(n for src, _, n in old if src == "MODIS_SP") == 31
+
+
+def _archive_client(tmp_path, fake, key=KEY):
+    app = create_app(Settings(data_dir=tmp_path, firms_map_key=key, today=TODAY))
+    app.state.firms = Firms(key, transport=httpx.MockTransport(fake.handler), clock=lambda: 0.0)
+    return TestClient(app)
+
+
+ELSEWHERE = {"type": "bbox", "bbox": [20.0, 10.0, 21.0, 11.0]}
+
+
+def test_hotspots_elsewhere_come_from_firms(tmp_path):
+    fake = FakeArchive()
+    c = _archive_client(tmp_path, fake)
+    r = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-05-25", "end": "2026-06-08", "sensors": ["MODIS"]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["on_demand"] is True and d["total"] > 0
+    # Standard product up to S-NPP's last standard day (the older of the two), NRT after it.
+    sources = [x[0] for x in fake.calls if x[0] != "availability"]
+    assert set(sources) == {"MODIS_SP", "MODIS_NRT"}
+    labels = {f["properties"]["acq_datetime_utc"][:10]: f["properties"]["source"] for f in d["features"]}
+    assert labels["2026-05-25"] == "archive" and labels["2026-06-05"] == "nrt"
+    assert all("2026-05-25" <= day <= "2026-06-08" for day in labels)
+    # data_availability is asked once and cached.
+    c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-04-01", "end": "2026-04-10", "sensors": ["MODIS"]})
+    assert sum(1 for x in fake.calls if x[0] == "availability") == 1
+
+
+def test_availability_failure_falls_back_to_the_usual_lag(tmp_path):
+    fake = FakeArchive(avail_status=500)
+    c = _archive_client(tmp_path, fake)
+    d = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-06-25", "end": "2026-07-10",
+                                      "sensors": ["MODIS"]}).json()
+    # today 2026-11-03 − 120 days = 2026-07-06: standard up to then, NRT after.
+    firsts = {(src, first) for src, *rest in fake.calls if src != "availability" for first in [rest[1]]}
+    assert ("MODIS_SP", date(2026, 6, 25)) in firsts and ("MODIS_NRT", date(2026, 7, 7)) in firsts
+    assert d["on_demand"] is True
+
+
+def test_long_spans_and_no_key_keep_the_old_answers(tmp_path):
+    fake = FakeArchive()
+    c = _archive_client(tmp_path, fake)
+    r = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-01-01", "end": "2026-03-31"})
+    assert r.status_code == 503 and r.json()["error"]["code"] == "data_unavailable" and fake.calls == []
+    c = _archive_client(tmp_path, fake, key=None)
+    r = c.post("/api/hotspots", json={"aoi": ELSEWHERE, "start": "2026-06-01", "end": "2026-06-07"})
+    assert r.status_code == 503 and fake.calls == []
+
+
+def test_on_demand_hotspots_export_too(tmp_path):
+    c = _archive_client(tmp_path, FakeArchive())
+    r = c.post("/api/export", json={"aoi": ELSEWHERE, "what": "hotspots", "format": "csv",
+                                    "start": "2026-06-01", "end": "2026-06-05", "sensors": ["MODIS"]})
+    assert r.status_code == 200 and r.text.count("\n") == 6  # header + one point per day
