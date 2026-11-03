@@ -17,7 +17,7 @@ This file is how we stay in sync. Every work session starts and ends here.
 | Person | Area | Owns |
 |---|---|---|
 | Khalid | Data, harmonization, backend API | `pipeline/`, `backend/`, `data/` |
-| _Partner (add name)_ | Web app UI | `frontend/` |
+| Hamza | Web app UI | `frontend/` |
 | Both | Data contract, pitch | `contracts/`, `docs/` |
 
 _Proposed split; edit it together on day one._
@@ -32,20 +32,54 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 F3
-- Phase 2 (Nov 3 → Nov 8): B1 B2 · U1 U2 U3 U4
-- Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
+- Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
+- Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
+- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
+- **Before R3** (pipeline, Khalid's area): X18 ingest holds a whole run in memory as text (~0.5–0.7 KB per row), so a global VIIRS year needs ~10–30 GB. Ingest per file or in chunks. Details: `docs/reviews/pr-04-d2-ingest.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- F1 data contract (`contracts/`) — Khalid (Claude), branch `khalid/f1-data-contract`
+- PR #5 review fixes (grid data_version, SQL paths, threshold metadata, coverage warning) — Claude, branch `claude/project-checkout-ijjqao`
+
+### In review (PR open, merge in this order)
+1. D3 grid — PR #5 (+ review fixes, `main` merged in)
+2. B1 API skeleton + AOI parsing — PR #6
+3. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+4. H1 overpass alignment + strata — PR #8
+5. H2 conversion models + harmonized product — PR #9
+6. H3 validation + automatic model choice — PR #10
+7. B3a `/export` + `/validation` — PR #11
+8. B3b `/search` — PR #12
+9. B3c `/admin` — PR #13
+10. X1 CI (GitHub Actions + lockfiles) — PR #14
+11. X2 backend deploy setup (Docker + Render) — PR #15
+12. X3 demo-region cache — PR #16
+13. X4 mock fidelity (real FIRMS layout) — PR #17
+14. X5 FIRMS download tool — PR #18
+15. X6 `/nrt` live hotspots — PR #19
+16. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+17. F3 frontend skeleton (Next.js) — PR #21
+18. U1 + U3 + U4 explorer core — PR #22
+19. U2 map, drawing, place search — PR #23
+20. U5 exports, share link, offline fallback — PR #24
+21. U6 landing page + Method page — PR #25
+22. X8 submission drafts + docs/method.md — PR #26
+23. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+24. X10 on-demand hotspots outside stored areas — PR #28
+25. X11 frontend fixes from an independent review — PR #29
+26. X12 explorer redesign — PR #30
+27. X13 backend and pipeline bug fixes — PR #31
+28. X14 harmonization v2 from the literature — PR #32
+29. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: Khalid adds the two Cloudflare secrets and removes the temporary branch trigger in `deploy.yml`
+
+Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
-- [x] D3 grid: detections + fire_days, coverage, static mask — Khalid (Nov 2), PR waiting for partner review (merge after D2)
-- [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
-- [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
-- [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
+- [x] D2 ingest → clean points — Khalid, Claude (PR #4, merged Nov 3). Khalid to look at the review fixes
+- [x] D1 mock FIRMS generator — Khalid, Claude (PR #3, merged Nov 3). firms-input 1.0.1 still needs Hamza's OK; Khalid to look at the review fixes
+- [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Claude (PR #2, merged Nov 3). Contract 1.0.2 and the `frontend/lib/grid.ts` location still need Hamza's OK
+- [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Claude (PR #1, merged Nov 3)
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -59,6 +93,31 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (with Claude)
+- Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
+- Next: Khalid adds `CLOUDFLARE_API_TOKEN` (sent privately) and `CLOUDFLARE_ACCOUNT_ID` secrets, and removes the temporary `push: hamza/i1-deploy` trigger before merging. On Nov 13 (R2/R3): real data bundle via `ALMATAFI_DATA_URL` in the VPS's `api.env`; it re-downloads on every container recreate, so decide on a data volume then. `render.yaml` is unused now.
+- Broken / blocked: the frontend deploy job fails until the secrets exist (the backend job works). About 3 min of API downtime during setup while fixing rollback (pod → network) and the health check; the offline copy covered the demo regions.
+
+### Nov 3 — Claude (4)
+- Did: reviewed PR #4 (10 findings, `docs/reviews/pr-04-d2-ingest.md`). Fixed: a second file for the same year no longer deletes the first one's points (merged, archive copy wins over NRT); platform end dates, non-finite values and `instrument` are checked; `point_id` text no longer depends on pandas iteration; the re-run test now tests something. Added X18 (ingest memory) to the Board. Merged `main` into PR #4.
+- Next: Khalid looks at the fixes in his area; review PR #5 (D3 grid).
+- Broken / blocked: nothing.
+
+### Nov 3 — Claude (3)
+- Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
+- Next: Hamza OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
+- Broken / blocked: nothing.
+
+### Nov 3 — Claude (2)
+- Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.
+- Next: partner OKs grid 1.0.2 and the `frontend/lib/grid.ts` location; review PR #3 (D1 mock generator).
+- Broken / blocked: nothing. Note: the ID X15 is used twice: for the contract 1.0.1 fixes (Board, Done) and by the branch `khalid/x15-cinematic-ui`. Rename one.
+
+### Nov 3 — Claude
+- Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
+- Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
+- Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
 
 ### Nov 2 — Khalid (4)
 - Did: D3. `python -m almatafi.grid` builds `grid_monthly`, `coverage` and `static_mask` with DuckDB (full mock: 775k points → 237k rows in 0.7 s). Finds the Delta's 2 static sources and shows the planted S-NPP outage (25/31 days in Jul 2022, 21/31 in Aug). MODIS threshold is a flag (30 vs 50). 110 tests pass.
@@ -81,6 +140,11 @@ _Newest first. One entry per work session._
 - Run: `cd pipeline && uv run pytest` · `node --test frontend/lib/grid.test.ts` (Node 22.18+).
 - Next: partner reviews the PR (especially where `grid.ts` sits in `frontend/`); then F3 skeleton, D1 mock generator.
 - Broken / blocked: `uv` isn't installed on Khalid's Mac yet (`brew install uv`); tests were run in a plain venv.
+
+### Nov 1 — Khalid
+- Did: F1 data contract: `contracts/README.md`, `firms-input.md`, `grid.md` (cell_id + test vectors + strata), `data-products.md`, `api.md` (10 endpoints, AOI forms, errors, shareable URL).
+- Next: partner reviews the PR; then F3 repo skeleton / F4 cell_id implementation.
+- Broken / blocked: FIRMS column names and enum spellings are from the docs and still need checking on the first real file.
 
 ### Oct 31 — Khalid (3)
 - Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).

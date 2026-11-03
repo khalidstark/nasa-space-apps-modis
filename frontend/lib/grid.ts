@@ -18,7 +18,8 @@ function checkPoint(lat: number, lon: number): void {
 }
 
 function index(v: number, n: number): number {
-  // Rounding to 9 decimals stops 30.1 (stored as 30.0999…) from landing one cell south.
+  // Snapping to 9 decimals stops 30.1 (stored as 30.0999…) from landing one cell south.
+  // Multiply, round to an integer, divide (grid.md §2), the same steps as cells.py.
   const i = Math.floor(Math.round(v * 10 * 1e9) / 1e9);
   return Math.min(Math.max(i, 0), n - 1);
 }
@@ -49,17 +50,14 @@ export function cellRowCol(id: number): [row: number, col: number] {
 export function cellCenter(id: number): [lat: number, lon: number] {
   const [row, col] = cellRowCol(id);
   // Written as k/20 so the result is the nearest float to the exact centre.
-  return [(2 * row + 1 - 1800) / 20, (2 * col + 1 - 3600) / 20];
+  return [(2 * row + 1 - N_ROWS) / 20, (2 * col + 1 - N_COLS) / 20];
 }
 
 export function cellBounds(id: number): Bounds {
   const [row, col] = cellRowCol(id);
-  return {
-    west: (col - 1800) / 10,
-    south: (row - 900) / 10,
-    east: (col + 1 - 1800) / 10,
-    north: (row + 1 - 900) / 10,
-  };
+  const r0 = row - N_ROWS / 2;
+  const c0 = col - N_COLS / 2;
+  return { west: c0 / 10, south: r0 / 10, east: (c0 + 1) / 10, north: (r0 + 1) / 10 };
 }
 
 /** Area of any cell in this row (all cells in a row are equal). */
@@ -68,8 +66,8 @@ export function rowAreaKm2(row: number): number {
     throw new RangeError(`row out of range: ${row}`);
   }
   const rad = Math.PI / 180;
-  const bottom = ((row - 900) / 10) * rad;
-  const top = ((row + 1 - 900) / 10) * rad;
+  const bottom = ((row - N_ROWS / 2) / 10) * rad;
+  const top = ((row + 1 - N_ROWS / 2) / 10) * rad;
   return EARTH_RADIUS_KM ** 2 * RES_DEG * rad * Math.abs(Math.sin(top) - Math.sin(bottom));
 }
 
