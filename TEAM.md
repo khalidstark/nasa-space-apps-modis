@@ -40,38 +40,38 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Harmonize time: leave-one-year-out (3 models × 2 metrics, even with `--model` forced) is ~40 s of a 65 s full-mock run (78k cell-months); time it on the Nov 13 build. Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`, `pr-10-h3-validation.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Exports are built in memory: the biggest allowed hotspot GeoJSON (200k points) takes ~400 MB, after a query that loads up to 1M points before checking the cap; stream it or lower the cap. Details: `docs/reviews/pr-06-b1-api.md`, `pr-11-b3a-export.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#13 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #20: `CHANGES-1.1.md` should say GeoTIFF ≤ 10M pixels (lowered in the PR #11 review) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · rename one of the two X15s
+- **Open from the PR #1–#14 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the README's CI sentence: tests run on PRs and pushes to `main`, not every push (PR #14 review); the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #20: `CHANGES-1.1.md` should say GeoTIFF ≤ 10M pixels (lowered in the PR #11 review) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. B3c `/admin` — PR #13
-2. X1 CI (GitHub Actions + lockfiles) — PR #14
-3. X2 backend deploy setup (Docker + Render) — PR #15
-4. X3 demo-region cache — PR #16
-5. X4 mock fidelity (real FIRMS layout) — PR #17
-6. X5 FIRMS download tool — PR #18
-7. X6 `/nrt` live hotspots — PR #19
-8. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-9. F3 frontend skeleton (Next.js) — PR #21
-10. U1 + U3 + U4 explorer core — PR #22
-11. U2 map, drawing, place search — PR #23
-12. U5 exports, share link, offline fallback — PR #24
-13. U6 landing page + Method page — PR #25
-14. X8 submission drafts + docs/method.md — PR #26
-15. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-16. X10 on-demand hotspots outside stored areas — PR #28
-17. X11 frontend fixes from an independent review — PR #29
-18. X12 explorer redesign — PR #30
-19. X13 backend and pipeline bug fixes — PR #31
-20. X14 harmonization v2 from the literature — PR #32
-21. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. X1 CI (GitHub Actions + lockfiles) — PR #14
+2. X2 backend deploy setup (Docker + Render) — PR #15
+3. X3 demo-region cache — PR #16
+4. X4 mock fidelity (real FIRMS layout) — PR #17
+5. X5 FIRMS download tool — PR #18
+6. X6 `/nrt` live hotspots — PR #19
+7. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+8. F3 frontend skeleton (Next.js) — PR #21
+9. U1 + U3 + U4 explorer core — PR #22
+10. U2 map, drawing, place search — PR #23
+11. U5 exports, share link, offline fallback — PR #24
+12. U6 landing page + Method page — PR #25
+13. X8 submission drafts + docs/method.md — PR #26
+14. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+15. X10 on-demand hotspots outside stored areas — PR #28
+16. X11 frontend fixes from an independent review — PR #29
+17. X12 explorer redesign — PR #30
+18. X13 backend and pipeline bug fixes — PR #31
+19. X14 harmonization v2 from the literature — PR #32
+20. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] B3c `/admin` — Khalid, Hamza (PR #13, merged Nov 3)
 - [x] B3b `/search` — Khalid, Hamza (PR #12, merged Nov 3)
 - [x] B3a `/export` + `/validation` — Khalid, Hamza (PR #11, merged Nov 3)
 - [x] H3 validation + automatic model choice — Khalid, Hamza (PR #10, merged Nov 3)
@@ -98,6 +98,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (15)
+- Did: reviewed PR #14 (`docs/reviews/pr-14-x1-ci.md`). Fixed: every job ran twice for a branch with an open PR (push + pull_request; ~16 billed minutes per push at the top of the stack, on a private repo's limited Actions minutes). Tests now run on PRs, pushes to `main` (the deploy still waits for them) and by hand; the test token is read-only. Merged `main` into PR #14.
+- Next: Khalid looks at the workflow change; review PR #15 (X2 backend deploy setup). From now on `pipeline/uv.lock` and `backend/uv.lock` are tracked.
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (14)
 - Did: reviewed PR #13 (`docs/reviews/pr-13-b3c-admin.md`) with real geoBoundaries downloads (Egypt ADM1: 27 areas; Argentina ADM2: 525 areas, 5.1 MB; unknown countries give 404). Fixed: a polygon with a spike lost its whole outline in `/search` and `/admin` after `make_valid`. Added a PR #24 check: a share link with an admin area on a server without that country cached. Merged `main` into PR #13.
@@ -173,6 +178,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 2 — Khalid (13)
+- Did: X1. GitHub Actions runs the pipeline tests (150), backend tests (148) and the TypeScript grid test on every push and PR, on Python 3.12 with `uv.lock` lockfiles for both projects. All green on GitHub (about 1.5 min).
+- Next: X2 backend deploy setup, X3 demo-region cache.
+- Broken / blocked: nothing. Partner: when `frontend/` gets its Next.js app (F3), add a frontend job to `.github/workflows/tests.yml`.
 
 ### Nov 2 — Khalid (12)
 - Did: B3c. `GET /api/admin` fetches geoBoundaries once per country and level, saves it under `data/admin/`, and makes every boundary usable as an admin AOI immediately. Downloads go only over https to geoBoundaries/GitHub hosts (redirects checked too), capped at 60 MB. Also fixed 4 security-review findings on B3a (GeoTIFF pixel cap, export point cap) and B3b (bounded simplification, rate-limit lock not held during I/O). Tested with fake servers only; nothing was downloaded. 148 backend + 150 pipeline tests pass.
