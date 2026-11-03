@@ -19,9 +19,10 @@ def test_pettitt_finds_a_step_not_noise():
 
 def test_choose_model_best_r2_then_simplest():
     cv = lambda r: {"scores": {"r2": r}}  # noqa: E731
-    assert choose_model({"M0": cv(0.90), "M1": cv(0.95), "M2": cv(0.93)}) == "M1"
-    assert choose_model({"M0": cv(0.95), "M1": cv(0.95), "M2": cv(0.95)}) == "M0"
-    assert choose_model({"M0": cv(None), "M1": cv(0.2), "M2": cv(None)}) == "M1"
+    assert choose_model({"M0": cv(0.90), "M1": cv(0.95), "M2": cv(0.93), "M3": cv(0.94)}) == "M1"
+    assert choose_model({"M0": cv(0.95), "M1": cv(0.95), "M2": cv(0.95), "M3": cv(0.95)}) == "M0"
+    assert choose_model({"M0": cv(None), "M1": cv(0.2), "M2": cv(None), "M3": cv(None)}) == "M1"
+    assert choose_model({"M0": cv(0.9), "M1": cv(0.9), "M2": cv(0.9), "M3": cv(0.97)}) == "M3"
 
 
 def test_jump_ignores_the_switch_year():
@@ -50,11 +51,11 @@ def test_validation_json_follows_the_contract(run):
     assert set(v) >= {"data_version", "metric", "model", "overlap_period", "cross_validation", "overall",
                       "by_model", "break_test", "series", "scatter_sample", "strata"}
     assert v["metric"] == "detections" and v["cross_validation"] == "leave-one-year-out"
-    assert v["overlap_period"] == ["2012-02", "2026-10"]
+    assert v["overlap_period"] == ["2012-02", "2022-12"]  # Aqua's calibration window (orbit drift after)
     assert set(v["overall"]) == {"r2", "bias", "mae", "rmse", "n"} and v["overall"]["n"] > 100
-    assert [m["model"] for m in v["by_model"]] == ["M0", "M1", "M2"]
+    assert [m["model"] for m in v["by_model"]] == ["M0", "M1", "M2", "M3"]
     assert set(v["break_test"]) == {"raw_ratio_after_vs_before_2012", "harmonized_ratio_after_vs_before_2012",
-                                    "pettitt_p_raw", "pettitt_p_harmonized"}
+                                    "pettitt_p_raw", "pettitt_p_harmonized", "placebo_ratios_harmonized"}
     assert v["series"]["years"] == list(range(2001, 2026))
     assert len(v["series"]["raw"]) == len(v["series"]["harmonized"]) == 25
     assert 0 < len(v["scatter_sample"]) <= 2000 and all(len(p) == 2 for p in v["scatter_sample"])
@@ -66,6 +67,17 @@ def test_auto_picks_the_best_model(run):
     best = max(v["by_model"], key=lambda m: m["r2"])["model"]
     assert v["model"] == report["model"] == best
     assert v["overall"]["r2"] > 0.8  # 0.85 on this 2-region mock, 0.98 on all 6 regions
+
+
+def test_placebo_years_and_season_shape(run):
+    """X14: 2012 should look like any other year in the harmonized series, and the season
+    should keep its shape across the switch."""
+    _, _, v = run
+    placebo = v["break_test"]["placebo_ratios_harmonized"]
+    assert set(placebo) <= {"2006", "2008", "2016", "2019"} and len(placebo) >= 3
+    assert all(m["r2_1deg"] is not None for m in v["by_model"])
+    sc = v["season_check"]
+    assert sc["corr_month_shares"] > 0.8  # peak months can differ when two regions peak close together
 
 
 def test_break_at_2012_is_gone(run):

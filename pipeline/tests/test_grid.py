@@ -5,7 +5,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from almatafi import cells
-from almatafi.grid import COVERAGE_SCHEMA, GRID_SCHEMA, MASK_SCHEMA, build
+from almatafi.grid import COVERAGE_SCHEMA, GRID_SCHEMA, MASK_SCHEMA, build, floors
 from almatafi.ingest import ingest, read_clean
 from almatafi.mock.generate import firms_files, generate, write
 from tests.test_ingest import MODIS_ROW, VIIRS_ROW, _csv
@@ -94,6 +94,21 @@ def test_volcano_and_offshore_cells_are_masked_for_nrt(tmp_path, ftype):
     (tmp_path / "b").mkdir()
     g, _, mask, _ = _build(tmp_path / "b", one_month + nrt)
     assert CELL not in set(mask["cell_id"]) and g["detections"].sum() == 2
+
+
+def test_viirs_split_at_the_modis_detection_floor(tmp_path):
+    """VIIRS pixels of one fire (same overpass, same 0.02° box) add up; a cluster below MODIS's
+    floor is a fire MODIS would have missed. MODIS rows are all "big"."""
+    v = lambda **kw: VIIRS_ROW | kw  # noqa: E731
+    one_fire = [v(frp="4.0"), v(latitude="30.10112", frp="4.0")]          # 8 MW together
+    lone = [v(acq_date="2024-10-16", frp="3.0")]                          # 3 MW
+    m = [_m("2024-10-15", scan="1.0", track="1.0")]                         # area 1 km² → day floor 4.96 MW
+    g, _, _, r = _build(tmp_path, m, one_fire + lone)
+    assert r["modis_floor"] == {"pixel_area_km2": 1.0, "frp_mw": floors(1.0)} and floors(1.0)["D"] == 4.96
+    snpp = g[g["platform"] == "SNPP"].iloc[0]
+    assert (snpp.detections, snpp.detections_big, snpp.fire_days, snpp.fire_days_big) == (3, 2, 2, 1)
+    aqua = g[g["platform"] == "Aqua"].iloc[0]
+    assert (aqua.detections_big, aqua.fire_days_big) == (aqua.detections, aqua.fire_days)
 
 
 def test_coverage_counts_any_detection(tmp_path):

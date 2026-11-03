@@ -2,7 +2,8 @@
 and attach the calibration strata (PLAN.md §5.3–5.4, grid.md §6).
 
 The target is VIIRS S-NPP. Aqua and S-NPP pass at the same time (13:30 / 01:30), so Aqua → S-NPP
-is the main bridge; Terra (10:30 / 22:30) is first mapped to Aqua; NOAA-20 fills S-NPP gaps.
+is the main bridge; Terra (10:30 / 22:30) is first mapped to Aqua; NOAA-20, then NOAA-21, fill
+S-NPP gaps, and carry the record on their own since S-NPP stopped (FIRMS: Nov 2, 2026).
 Day and night are kept apart for `detections`. `fire_days` uses each platform's best pass
 (fire days can't be added across passes without counting a day twice).
 """
@@ -29,12 +30,20 @@ SNPP_FIRST = (2012, 2)
 AQUA_FIRST = (2002, 7)
 LEVELS = ["s_tile_month", "s_tile_all", "s_band_month", "s_global_month", "s_global_all"]
 
-# Conversion steps: (name, source platform, target platform, first month of the overlap).
+# Conversion steps: (source platform, target platform, first and last month of the overlap
+# used for fitting). The windows follow the literature (X14, docs/method.md §4):
+# - Aqua → S-NPP stops at 2022: Aqua's orbit drifts after its last manoeuvre (2021), and FIRMS
+#   says the drift's effect on fire products is still under investigation (Giglio, May 2025).
+# - Terra → Aqua uses 2003–2011, Aqua's first full years before VIIRS, as GFED5 does for the
+#   Terra-only months.
 STEPS = {
-    "aqua_to_snpp": ("Aqua", "SNPP", SNPP_FIRST),
-    "terra_to_aqua": ("Terra", "Aqua", AQUA_FIRST),
-    "noaa20_to_snpp": ("NOAA20", "SNPP", (2018, 4)),
+    "aqua_to_snpp": ("Aqua", "SNPP", SNPP_FIRST, (2022, 12)),
+    "terra_to_aqua": ("Terra", "Aqua", (2003, 1), (2011, 12)),
+    "noaa20_to_snpp": ("NOAA20", "SNPP", (2018, 4), (2026, 10)),
+    "noaa21_to_snpp": ("NOAA21", "SNPP", (2023, 3), (2026, 10)),
 }
+# VIIRS → VIIRS steps are the same instrument, so they're a plain ratio whatever model wins.
+VIIRS_STEPS = ("noaa20_to_snpp", "noaa21_to_snpp")
 
 
 def ym_key(year, month):
@@ -79,8 +88,10 @@ def month_status(coverage: pd.DataFrame) -> pd.DataFrame:
 def _origin(r) -> str | None:
     ym = (r.year, r.month)
     if ym >= SNPP_FIRST:
-        if r.frac_NOAA20 >= FULL and r.frac_NOAA20 - r.frac_SNPP >= GAP_MARGIN:
-            return "filled_noaa20"
+        # An S-NPP gap (an outage, or S-NPP's end) is filled by NOAA-20, else NOAA-21.
+        for name, col in (("filled_noaa20", r.frac_NOAA20), ("filled_noaa21", r.frac_NOAA21)):
+            if col >= FULL and col - r.frac_SNPP >= GAP_MARGIN:
+                return name
         if r.frac_SNPP > 0:
             return "observed_snpp"  # as observed; quiet days can't be told from short gaps
     if ym >= AQUA_FIRST and r.frac_Aqua > 0:
@@ -91,23 +102,29 @@ def _origin(r) -> str | None:
 
 
 def wide(grid: pd.DataFrame, metric: str) -> pd.DataFrame:
-    """Cell-month rows with one column per platform (0 where that platform saw nothing).
+    """Cell-month rows with one column per platform (0 where that platform saw nothing), and
+    `<platform>_big`: the part of it MODIS could have seen (grid.py's FRP floor).
 
     `detections` keeps day (D) and night (N) apart; `fire_days` uses each platform's best pass
     and a single `daynight` of "A" (all).
     """
     g = grid[grid["year"] * 12 + grid["month"] - 1 >= ym_key(*FIRST_MONTH)]
+    big = f"{metric}_big"
+    if big not in g.columns:  # a grid from before X14: treat every detection as visible to MODIS
+        g = g.assign(**{big: g[metric]})
     if metric == "detections":
         out = g.pivot_table(index=["cell_id", "year", "month", "daynight"], columns="platform",
-                            values="detections", aggfunc="sum", fill_value=0)
+                            values=[metric, big], aggfunc="sum", fill_value=0)
     elif metric == "fire_days":
         out = g.pivot_table(index=["cell_id", "year", "month"], columns="platform",
-                            values="fire_days", aggfunc="max", fill_value=0)
+                            values=[metric, big], aggfunc="max", fill_value=0)
         out["daynight"] = "A"
         out = out.set_index("daynight", append=True)
     else:
         raise ValueError(f"unknown metric {metric!r}")
-    out = out.reindex(columns=PLATFORMS, fill_value=0).astype(float).reset_index()
+    out.columns = [p if v == metric else f"{p}_big" for v, p in out.columns]
+    cols = PLATFORMS + [f"{p}_big" for p in PLATFORMS]
+    out = out.reindex(columns=cols, fill_value=0).astype(float).reset_index()
     out.columns.name = None
     out["ym"] = ym_key(out["year"], out["month"])
     return add_strata(out)
@@ -135,19 +152,25 @@ def align(grid: pd.DataFrame, coverage: pd.DataFrame) -> Aligned:
 
 
 def overlap_pairs(aligned: Aligned, metric: str, step: str) -> pd.DataFrame:
-    """Cell-months where both platforms of a step were observing: x = source, y = target.
+    """Cell-months where both platforms of a step were observing, inside the step's fitting
+    window: x = source, y = target, y_big = the part of y MODIS could have seen.
 
     The target must be fully observed (≥ 90% of days) so a gap doesn't look like "no fire";
     the source must have observed at all. Rows where both are 0 don't exist in the grid.
+    `attrs["overlap_months"]` lists every (year, month) of the overlap, so per-year averages
+    can count the years that had nothing in them.
     """
-    src, dst, first = STEPS[step]
+    src, dst, first, last = STEPS[step]
     st = aligned.status
-    ok = st[(st["ym"] >= ym_key(*first)) & (st[f"frac_{src}"] > 0) & (st[f"frac_{dst}"] >= FULL)]
+    ok = st[(st["ym"] >= ym_key(*first)) & (st["ym"] <= ym_key(*last))
+            & (st[f"frac_{src}"] > 0) & (st[f"frac_{dst}"] >= FULL)]
     df = aligned.wide[metric]
     df = df[df["ym"].isin(ok["ym"]) & ((df[src] > 0) | (df[dst] > 0))]
     out = df[["cell_id", "year", "month", "ym", "daynight", *LEVELS]].copy()
-    out["x"], out["y"] = df[src].to_numpy(), df[dst].to_numpy()
-    return out.reset_index(drop=True)
+    out["x"], out["y"], out["y_big"] = df[src].to_numpy(), df[dst].to_numpy(), df[f"{dst}_big"].to_numpy()
+    out = out.reset_index(drop=True)
+    out.attrs["overlap_months"] = [(int(y), int(m)) for y, m in zip(ok["year"], ok["month"])]
+    return out
 
 
 def stratum_sizes(pairs: pd.DataFrame) -> dict[str, int]:

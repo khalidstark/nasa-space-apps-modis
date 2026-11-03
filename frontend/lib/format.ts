@@ -70,9 +70,11 @@ export const STATUS = {
 
 export const ORIGIN: Record<string, string> = {
   observed: "observed by VIIRS S-NPP",
+  observed_snpp: "observed by VIIRS S-NPP",
+  filled_noaa21: "filled from VIIRS NOAA-21 (S-NPP gap)",
   converted_aqua: "converted from MODIS Aqua",
   converted_terra: "converted from MODIS Terra",
-  filled_noaa20: "filled from VIIRS NOAA-20 (S-NPP outage)",
+  filled_noaa20: "filled from VIIRS NOAA-20 (S-NPP gap)",
 };
 
 /** "2026-10-14T11:24:00Z" → "14 Oct 2026, 11:24 UTC" */
