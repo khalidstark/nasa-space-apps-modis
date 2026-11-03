@@ -2,7 +2,7 @@
 
 Nov 3, 2026. One review pass. I ran the PR's explorer in headless Chromium against the backend on the full 6-region mock (at 1440 px and 390 px) and compared with the top of the stack (`hamza/i1-deploy`), where X12 (PR #30) redesigns the explorer but keeps the calendar, the store, the queries and the formatting helpers.
 
-No code changes in this PR. With `main` merged in, lint, typecheck, the 19 frontend tests and `next build` pass.
+No code changes in this PR. With `main` merged in, lint, typecheck, the 18 frontend tests and `next build` pass.
 
 ## Findings
 
