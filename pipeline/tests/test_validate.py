@@ -6,7 +6,7 @@ import pytest
 
 from almatafi.grid import build as build_grid
 from almatafi.harmonize.build import build
-from almatafi.harmonize.validate import _jump, annual_series, choose_model, pettitt_p, truth_check
+from almatafi.harmonize.validate import _jump, choose_model, pettitt_p, truth_check
 from almatafi.ingest import ingest
 from almatafi.mock.generate import generate, write
 
@@ -22,19 +22,6 @@ def test_choose_model_best_r2_then_simplest():
     assert choose_model({"M0": cv(0.90), "M1": cv(0.95), "M2": cv(0.93)}) == "M1"
     assert choose_model({"M0": cv(0.95), "M1": cv(0.95), "M2": cv(0.95)}) == "M0"
     assert choose_model({"M0": cv(None), "M1": cv(0.2), "M2": cv(None)}) == "M1"
-    assert choose_model({"M0": cv(None), "M1": cv(0.0), "M2": cv(None)}) == "M1"  # 0 is a score, None isn't
-
-
-def test_raw_join_is_the_apps_raw_view():
-    """Raw MODIS = Aqua from July 2002, Terra before; never Terra + Aqua added up."""
-    rows = [(y, m, p, 10) for y in (2001, 2002, 2003, 2011) for m in range(1, 13) for p in ("Terra", "Aqua")
-            if not (p == "Aqua" and (y, m) < (2002, 7))]
-    rows += [(2013, m, "SNPP", 40) for m in range(1, 13)]
-    grid = pd.DataFrame(rows, columns=["year", "month", "platform", "detections"])
-    harm = pd.DataFrame({"year": [2001], "month": [1], "value": [1.0]})
-    raw = annual_series(grid, harm, 2013)["raw"]
-    assert raw[2001] == raw[2002] == raw[2003] == raw[2011] == 120  # no doubling when Aqua starts
-    assert raw[2013] == 480
 
 
 def test_jump_ignores_the_switch_year():
@@ -119,3 +106,24 @@ def test_truth_is_skipped_on_real_data(run, tmp_path):
     r = build(tmp_path / "grid", tmp_path / "h", tmp_path / "rep", model="M0",
               validation_dir=tmp_path / "v", truth_dir=root / "raw" / "truth")
     assert r["mock_truth"] is None
+
+
+def test_raw_join_is_the_apps_raw_view():
+    """Raw MODIS = Aqua from July 2002, Terra before; never Terra + Aqua added up."""
+    from almatafi.harmonize.validate import annual_series
+
+    rows = [(y, m, p, 10) for y in (2001, 2002, 2003, 2011) for m in range(1, 13) for p in ("Terra", "Aqua")
+            if not (p == "Aqua" and (y, m) < (2002, 7))]
+    rows += [(2013, m, "SNPP", 40) for m in range(1, 13)]
+    grid = pd.DataFrame(rows, columns=["year", "month", "platform", "detections"])
+    harm = pd.DataFrame({"year": [2001], "month": [1], "value": [1.0]})
+    raw = annual_series(grid, harm, 2013)["raw"]
+    assert raw[2001] == raw[2002] == raw[2003] == raw[2011] == 120  # no doubling when Aqua starts
+    assert raw[2013] == 480
+
+
+def test_choose_model_counts_a_zero_r2():
+    from almatafi.harmonize.models import MODELS
+
+    cv = {m: {"scores": {"r2": 0.0 if m == "M1" else None}} for m in MODELS}
+    assert choose_model(cv) == "M1"  # 0 is a score, None isn't

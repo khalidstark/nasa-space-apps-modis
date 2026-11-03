@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from almatafi.harmonize.align import AQUA_FIRST, Aligned, overlap_pairs
+from almatafi.harmonize.align import Aligned, overlap_pairs
 from almatafi.harmonize.models import MODELS, loyo, scores
 
 SCATTER_MAX = 2000
@@ -65,6 +65,8 @@ def annual_series(grid: pd.DataFrame, harmonized: pd.DataFrame, last_year: int) 
     align.py and the backend). Adding Terra and Aqua would double 2002–2011 and hide part of the
     2012 jump."""
     g = grid[grid["year"].between(2001, last_year)]
+    from almatafi.harmonize.align import AQUA_FIRST
+
     aqua = AQUA_FIRST[0] * 12 + AQUA_FIRST[1] - 1
     ym = g["year"] * 12 + g["month"] - 1
     modis = g[(g["year"] < BREAK_YEAR)
