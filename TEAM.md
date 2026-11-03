@@ -39,11 +39,11 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Also build coverage from the global data, not the build's own detections (small builds show quiet days as unobserved). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Details: `docs/reviews/pr-06-b1-api.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#6 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on the first real file, Nov 13 (MODIS coordinate decimals, NOAA-20/21 start dates) · after the stack merges (overpass `GROUP` platform names, test helper imports) · rename one of the two X15s
+- **Open from the PR #1–#7 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on the first real file, Nov 13 (MODIS coordinate decimals, NOAA-20/21 start dates) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #7 review: Board items and notes (no code fixes needed) — Hamza, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. B2 `/calendar`, `/stats`, `/hotspots` — PR #7 (`main` merged in)
@@ -97,6 +97,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (8)
+- Did: reviewed PR #7 (9 findings, `docs/reviews/pr-07-b2-endpoints.md`). No code fixes needed here: three contract gaps (status with fewer than 3 baseline years, raw MODIS adding Terra and Aqua, calendar vs hotspots counting different satellites) are already fixed by X13 (PR #31). Added the hotspot filter's fixed MODIS threshold and the SQL data paths to the open-items line. PR #1 finding #20 answered. The calendar query takes ~0.6 s on one CPU over a 100M-row grid. Merged `main` into PR #7.
+- Next: review PR #8 (H1 overpass alignment + strata) and check PR #1 finding #17 (January 2012) there.
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (7)
 - Did: reviewed PR #6 (13 findings, `docs/reviews/pr-06-b1-api.md`). Fixed: a circle around a pole keeps its true size (500 km at 86°N measured 3.6× too big as a polar cap); a shape in parts on both sides of 180° (Fiji, the Aleutians) gets a small crossing bbox, not a world-wide one; a JSON syntax error no longer names field "1"; 405 keeps the `Allow` header. PR #1 finding #7 confirmed and kept as the contract rule. Added X19 (API hardening: request-size limit, slow small-area fallback, plain-text 500s without CORS) and X20 (show the area small-area counts cover) to the Board, plus one line with the open items from the PR #1–#6 reviews. Merged `main` into PR #6.
