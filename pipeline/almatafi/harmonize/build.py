@@ -153,7 +153,9 @@ def harmonize(aligned: Aligned, fits: dict, model: str) -> pd.DataFrame:
     out = out[(out["value"] > 0) | (out["value_fire_days"] > 0)].reset_index()
     observed = out["origin"] == "observed_snpp"
     out.loc[observed, "stratum_id"] = None
-    out["model"] = np.where(observed, None, model)
+    # NOAA-filled months are converted with M0 whatever model won (step_model), so say so.
+    filled = out["origin"].isin(["filled_noaa20", "filled_noaa21"])
+    out["model"] = np.where(observed, None, np.where(filled, step_model("noaa20_to_snpp", model), model))
     return out.sort_values(["year", "month", "cell_id"]).reset_index(drop=True)
 
 
