@@ -202,3 +202,17 @@ def test_hotspot_export_point_cap(client, monkeypatch):
     monkeypatch.setattr(export, "MAX_EXPORT_POINTS", 10)
     r = _export(client, aoi=BOX, what="hotspots", format="csv", start="2026-10-01", end="2026-10-31")
     assert r.status_code == 422 and r.json()["error"]["details"]["limit_points"] == 10
+
+
+def test_geotiff_pixel_cap_keeps_memory_down(client):
+    # ~720 × 1,020 cells of extent: 12 monthly bands ≈ 8.8M pixels fit, 14 ≈ 10.3M don't
+    # (30M took ~640 MB, close to the API's 1 GB cap).
+    spread = {"type": "polygon", "geometry": {"type": "MultiPolygon", "coordinates": [
+        [[[31.0, 30.5], [31.6, 30.5], [31.6, 31.2], [31.0, 31.2], [31.0, 30.5]]],
+        [[[-70.0, -41.0], [-69.4, -41.0], [-69.4, -40.3], [-70.0, -40.3], [-70.0, -41.0]]]]}}
+    ok = _export(client, aoi=spread, what="grid", format="geotiff", start="2025-01", end="2025-12",
+                 aggregate="monthly")
+    assert ok.status_code == 200
+    r = _export(client, aoi=spread, what="grid", format="geotiff", start="2024-11", end="2025-12",
+                aggregate="monthly")
+    assert r.status_code == 422 and r.json()["error"]["details"]["limit_pixels"] == 10_000_000

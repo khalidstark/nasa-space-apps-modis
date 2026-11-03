@@ -23,7 +23,7 @@ All five AOI forms (polygon, bbox, point + radius, admin, region) become one pol
 - **Area:** geodesic area on WGS84.
 - **Cells:** the 0.1° cells whose centre is inside. If fewer than 4, it uses the cells it touches and sets `coarse_warning`.
 - **Antimeridian:** shapes crossing 180° are split, and their bbox is written with west > east (RFC 7946). Longitudes past ±180 (as MapLibre can produce) are folded back.
-- **Poles:** a circle containing a pole becomes a polar cap.
+- **Poles:** a circle around a pole is closed along the pole, so it keeps its true size.
 
 Endpoints then call `aoi.check_area(LIMIT_GRID_KM2 | LIMIT_POINTS_KM2, "…")` for the size limits. Admin shapes are read from `data/admin/*.geojson` (features with an `admin_id` property); B3 fills that folder from geoBoundaries.
 
@@ -57,6 +57,7 @@ Choices the contract leaves open:
 - **Format:** Cloud-Optimized (DEFLATE), EPSG:4326, `float32`, nodata `-1`.
 - **Grid:** pixels are exactly the 0.1° grid cells. Each pixel centre equals `cell_center(cell_id)`, and the extent is clipped to the AOI's cells. Cells whose centre is outside the AOI are nodata.
 - **Tags:** `data_version`, `view`, `metric`, `unit`, `start`, `end`.
+- **Size:** at most 10M pixels (bands × the AOI's extent in cells; ~250 MB of memory at the cap).
 - **180° meridian:** AOIs crossing it are refused for GeoTIFF; export each side.
 
 `GET /api/validation` serves `data/validation/validation.json` as it is (H3), or answers 503 until it exists.
