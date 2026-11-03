@@ -58,3 +58,9 @@ test("partial month and raw views change the wording", () => {
 test("no baseline years", () => {
   assert.equal(verdict(stats(5, []), "detections").tone, "none");
 });
+
+test("no status from the backend (too few past years): not called normal", () => {
+  const v = verdict(stats(100, [90, 110], { status: null }), "detections");
+  assert.equal(v.tone, "none");
+  assert.equal(v.detail, "Too few past years to say whether this October is unusual.");
+});
