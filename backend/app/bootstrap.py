@@ -43,7 +43,10 @@ def install(url: str, sha256: str, data_dir: Path, transport: httpx.BaseTranspor
     if marker.exists() and marker.read_text().strip() == sha256:
         return False
 
-    with tempfile.TemporaryDirectory(dir=data_dir.parent) as tmp:
+    # Stage inside data_dir: the image only lets its user write there (/app belongs to root),
+    # and the final moves stay on one filesystem.
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=data_dir, prefix=".bundle-") as tmp:
         archive, digest, size = Path(tmp) / "bundle.tar.gz", hashlib.sha256(), 0
         with httpx.Client(transport=transport, timeout=60.0, follow_redirects=True) as client, \
                 client.stream("GET", url) as r, archive.open("wb") as out:
