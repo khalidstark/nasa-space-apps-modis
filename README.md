@@ -7,3 +7,13 @@ Challenge: Harmonization of MODIS and VIIRS Hot Spots. Merge two decades of MODI
 ## Plan
 - Until Nov 13: data contract, mock FIRMS data, API, UI, harmonization method tested on mock data
 - Nov 13: real FIRMS data ingestion and cleaning, switch the app to real data
+
+## Development
+
+| Folder | What | Tests |
+|---|---|---|
+| `pipeline/` | mock data, ingest, grid, harmonization, validation | `cd pipeline && uv run pytest` |
+| `backend/` | FastAPI app (`contracts/api.md`) | `cd backend && uv run pytest` |
+| `frontend/lib/grid.ts` | TypeScript twin of the grid functions | `node --test frontend/lib/grid.test.ts` |
+
+GitHub Actions (`.github/workflows/tests.yml`) runs all three on every push and pull request, with the locked dependencies (`uv.lock`) on Python 3.12. A PR is ready to merge when its checks are green.
