@@ -57,6 +57,7 @@ Choices the contract leaves open:
 - **Format:** Cloud-Optimized (DEFLATE), EPSG:4326, `float32`, nodata `-1`.
 - **Grid:** pixels are exactly the 0.1° grid cells. Each pixel centre equals `cell_center(cell_id)`, and the extent is clipped to the AOI's cells. Cells whose centre is outside the AOI are nodata.
 - **Tags:** `data_version`, `view`, `metric`, `unit`, `start`, `end`.
+- **Size:** at most 10M pixels (bands × the AOI's extent in cells; ~250 MB of memory at the cap).
 - **180° meridian:** AOIs crossing it are refused for GeoTIFF; export each side.
 
 `GET /api/validation` serves `data/validation/validation.json` as it is (H3), or answers 503 until it exists.
