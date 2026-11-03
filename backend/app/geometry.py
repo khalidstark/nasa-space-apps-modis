@@ -20,6 +20,11 @@ def simplify_polygon(geometry: dict | None) -> dict | None:
     geom = shape(geometry)
     if not geom.is_valid:
         geom = shapely.make_valid(geom)
+        if geom.geom_type == "GeometryCollection":
+            # A ring that runs out and back along a line ("spike") repairs into polygons plus a
+            # stray line; keep the polygons instead of dropping the whole shape.
+            polys = [g for g in geom.geoms if g.geom_type in ("Polygon", "MultiPolygon")]
+            geom = shapely.union_all(polys) if polys else geom
     tolerance = 0.0005
     for _ in range(MAX_SIMPLIFY_ROUNDS):
         if _vertices(geom) <= MAX_VERTICES:
