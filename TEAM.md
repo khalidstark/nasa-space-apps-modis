@@ -36,47 +36,47 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
-- **Before R3** (pipeline, Khalid's area): X18 ingest holds a whole run in memory as text (~0.5–0.7 KB per row), so a global VIIRS year needs ~10–30 GB. Ingest per file or in chunks. Details: `docs/reviews/pr-04-d2-ingest.md`
+- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. D2 ingest → clean — PR #4 (+ review fixes, `main` merged in)
-2. D3 grid — PR #5
-3. B1 API skeleton + AOI parsing — PR #6
-4. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
-5. H1 overpass alignment + strata — PR #8
-6. H2 conversion models + harmonized product — PR #9
-7. H3 validation + automatic model choice — PR #10
-8. B3a `/export` + `/validation` — PR #11
-9. B3b `/search` — PR #12
-10. B3c `/admin` — PR #13
-11. X1 CI (GitHub Actions + lockfiles) — PR #14
-12. X2 backend deploy setup (Docker + Render) — PR #15
-13. X3 demo-region cache — PR #16
-14. X4 mock fidelity (real FIRMS layout) — PR #17
-15. X5 FIRMS download tool — PR #18
-16. X6 `/nrt` live hotspots — PR #19
-17. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-18. F3 frontend skeleton (Next.js) — PR #21
-19. U1 + U3 + U4 explorer core — PR #22
-20. U2 map, drawing, place search — PR #23
-21. U5 exports, share link, offline fallback — PR #24
-22. U6 landing page + Method page — PR #25
-23. X8 submission drafts + docs/method.md — PR #26
-24. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-25. X10 on-demand hotspots outside stored areas — PR #28
-26. X11 frontend fixes from an independent review — PR #29
-27. X12 explorer redesign — PR #30
-28. X13 backend and pipeline bug fixes — PR #31
-29. X14 harmonization v2 from the literature — PR #32
-30. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. D3 grid — PR #5 (+ review fixes, `main` merged in)
+2. B1 API skeleton + AOI parsing — PR #6
+3. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+4. H1 overpass alignment + strata — PR #8
+5. H2 conversion models + harmonized product — PR #9
+6. H3 validation + automatic model choice — PR #10
+7. B3a `/export` + `/validation` — PR #11
+8. B3b `/search` — PR #12
+9. B3c `/admin` — PR #13
+10. X1 CI (GitHub Actions + lockfiles) — PR #14
+11. X2 backend deploy setup (Docker + Render) — PR #15
+12. X3 demo-region cache — PR #16
+13. X4 mock fidelity (real FIRMS layout) — PR #17
+14. X5 FIRMS download tool — PR #18
+15. X6 `/nrt` live hotspots — PR #19
+16. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+17. F3 frontend skeleton (Next.js) — PR #21
+18. U1 + U3 + U4 explorer core — PR #22
+19. U2 map, drawing, place search — PR #23
+20. U5 exports, share link, offline fallback — PR #24
+21. U6 landing page + Method page — PR #25
+22. X8 submission drafts + docs/method.md — PR #26
+23. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+24. X10 on-demand hotspots outside stored areas — PR #28
+25. X11 frontend fixes from an independent review — PR #29
+26. X12 explorer redesign — PR #30
+27. X13 backend and pipeline bug fixes — PR #31
+28. X14 harmonization v2 from the literature — PR #32
+29. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] D2 ingest → clean points — Khalid, Claude (PR #4, merged Nov 3). Khalid to look at the review fixes
 - [x] D1 mock FIRMS generator — Khalid, Claude (PR #3, merged Nov 3). firms-input 1.0.1 still needs Hamza's OK; Khalid to look at the review fixes
 - [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Claude (PR #2, merged Nov 3). Contract 1.0.2 and the `frontend/lib/grid.ts` location still need Hamza's OK
 - [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Claude (PR #1, merged Nov 3)
@@ -93,6 +93,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Claude (5)
+- Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
+- Next: Khalid looks at the fixes in his area; add the static-mask limitation to the Method page (PR #26); review PR #6 (B1 API skeleton + AOI parsing).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (with Claude)
 - Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
@@ -118,6 +123,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 2 — Khalid (4)
+- Did: D3. `python -m almatafi.grid` builds `grid_monthly`, `coverage` and `static_mask` with DuckDB (full mock: 775k points → 237k rows in 0.7 s). Finds the Delta's 2 static sources and shows the planted S-NPP outage (25/31 days in Jul 2022, 21/31 in Aug). MODIS threshold is a flag (30 vs 50). 110 tests pass.
+- Next: B1 FastAPI skeleton + AOI parsing, B2 endpoints.
+- Broken / blocked: coverage counts a day as observed when the platform has any hotspot anywhere. Correct for the global archive; on small areas (and the mock) quiet days look unobserved. Build coverage from global data in R3.
 
 ### Nov 2 — Khalid (3)
 - Did: D2. `python -m almatafi.ingest FILES…` cleans FIRMS CSVs into GeoParquet points (`data/clean/sensor=…/year=…/`) and writes an ingest report. It reproduces the mock's `messy/expected_report.json` exactly, keeps all 875k clean mock rows (5 s), and geopandas reads the output as WGS84 points. 97 tests pass.
