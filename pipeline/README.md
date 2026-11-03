@@ -6,7 +6,7 @@ Python package `almatafi`: FIRMS ingest, gridding, harmonization, validation.
 uv sync
 uv run pytest
 uv run python -m almatafi.mock          # writes data/raw/mock/ (about 75 MB, 6 s)
-uv run python -m almatafi.ingest ../data/raw/mock/modis/*.csv ../data/raw/mock/viirs/*.csv
+uv run python -m almatafi.ingest ../data/raw/mock/modis/*.csv ../data/raw/mock/viirs-*/*.csv
                                         # → data/clean/ (GeoParquet) + data/reports/ingest_*.json
 uv run python -m almatafi.grid          # → data/grid/ (monthly grid, coverage, static mask)
 ```
@@ -25,18 +25,23 @@ uv run python -m almatafi.grid          # → data/grid/ (monthly grid, coverage
 
 ## Mock data (until Nov 13)
 
-`python -m almatafi.mock` writes FIRMS archive CSVs that follow `contracts/firms-input.md` exactly. Same seed, same bytes for everyone.
+`python -m almatafi.mock` writes FIRMS CSVs that follow `contracts/firms-input.md` exactly, laid out like a real FIRMS download. Same seed, same bytes for everyone.
 
 ```
 data/raw/mock/
-├── modis/2000.csv … 2026.csv    Terra + Aqua, archive layout
-├── viirs/2012.csv … 2026.csv    S-NPP (N), NOAA-20 (N20), NOAA-21 (N21)
+├── modis/2000.csv … 2026.csv    Terra + Aqua, standard processing (version 6.1, with `type`)
+├── modis/2026_nrt.csv           the last 4 months as NRT (version 6.1NRT, no `type` column)
+├── viirs-snpp/2012.csv …        S-NPP (N); same split, NRT version 2.0NRT
+├── viirs-noaa20/2018.csv …      NOAA-20 (N20)
+├── viirs-noaa21/2023.csv …      NOAA-21 (N21)
 ├── truth/events.csv.gz          every simulated fire: region, location, start, days, peak FRP
 ├── truth/monthly.csv            fires started and burning days per region and month
 ├── messy/{modis,viirs}_2016.csv one year with known faults and odd spellings
 ├── messy/expected_report.json   the ingest report D2 must produce for those files
 └── manifest.json                seed, end date, regions, planted events, row counts, SHA-256
 ```
+
+Why the NRT tail: FIRMS replaces near real-time data with standard processing a few months later, so a download made on Nov 13 has NRT rows for the newest months, and those rows have no `type` column (no volcano or static-source label). Río Negro July 2026 lands in the NRT part, just like it will on real data, so the static-source mask built from the older standard months has to carry it.
 
 How it works: fires are simulated first per region (season, trend, yearly noise, fire size). Each satellite then observes them at its own overpass time through shared clouds, a random viewing angle and its pixel size. MODIS misses small fires; VIIRS sees them and splits big ones into several pixels. That makes VIIRS ÷ MODIS about 3.5–4.5 in most regions and about 12 in the Nile Delta (small farm fires), which is what harmonization has to learn per stratum.
 

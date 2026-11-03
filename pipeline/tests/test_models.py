@@ -14,7 +14,7 @@ from almatafi.harmonize.align import add_strata
 from almatafi.harmonize.build import HARMONIZED_SCHEMA, MODELS_SCHEMA, build
 from almatafi.harmonize.models import MODELS, fit, loyo, predict, scores
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 from almatafi.mock.regions import REGIONS
 
 CELL = cells.cell_id(30.15, 31.25)
@@ -94,7 +94,7 @@ def test_scores():
 def built(tmp_path_factory):
     root, end = tmp_path_factory.mktemp("h2"), date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["rio-negro", "nile-delta"]), root / "raw", seed=2026, end=end, messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "rep", "mock", today=end)
     build_grid(root / "clean", root / "grid", root / "rep")
     report = build(root / "grid", root / "harmonized", root / "rep", model="M1")

@@ -12,7 +12,7 @@ from shapely.geometry import Polygon
 from almatafi import cells
 from almatafi.grid import build
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 from app import analytics
 from app.config import Settings
 from app.main import create_app
@@ -24,7 +24,7 @@ NILE_BOX = {"type": "bbox", "bbox": [31.0, 30.5, 31.6, 31.2]}
 
 def _pipeline(root, end, regions):
     write(generate(seed=2026, end=end, regions=regions), root / "raw", seed=2026, end=end, messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "reports", "mock", today=end)
     build(root / "clean", root / "grid", root / "reports")
     return root

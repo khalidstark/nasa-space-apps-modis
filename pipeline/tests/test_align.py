@@ -8,7 +8,7 @@ from almatafi.grid import build
 from almatafi.harmonize.align import (FULL, LEVELS, MIN_PAIRS, add_strata, align, assign_strata, load,
                                       month_status, overlap_pairs, stratum_sizes, wide)
 from almatafi.ingest import ingest
-from almatafi.mock.generate import generate, write
+from almatafi.mock.generate import firms_files, generate, write
 
 
 def _cov(rows):
@@ -89,7 +89,7 @@ def test_assign_strata_walks_the_fallback_chain():
 def mock(tmp_path_factory):
     root, end = tmp_path_factory.mktemp("h1"), date(2026, 10, 31)
     write(generate(seed=2026, end=end, regions=["rio-negro", "nile-delta"]), root / "raw", seed=2026, end=end, messy_year=None)
-    files = [f for f in sorted((root / "raw").glob("*/*.csv")) if f.parent.name in ("modis", "viirs")]
+    files = firms_files(root / "raw")
     ingest(files, root / "clean", root / "rep", "mock", today=end)
     build(root / "clean", root / "grid", root / "rep")
     return align(*load(root / "grid"))

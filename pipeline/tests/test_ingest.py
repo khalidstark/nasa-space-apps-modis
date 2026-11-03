@@ -10,7 +10,7 @@ import pytest
 from almatafi import cells
 from almatafi.ingest import (SCHEMA, FirmsFormatError, clean, ingest, read_clean,
                              read_firms_csv)
-from almatafi.mock.generate import MODIS_COLUMNS, VIIRS_COLUMNS, generate, write
+from almatafi.mock.generate import MODIS_COLUMNS, VIIRS_COLUMNS, firms_files, generate, write
 
 TODAY = date(2026, 11, 2)
 END = date(2026, 10, 31)
@@ -44,7 +44,7 @@ def mock_dir(tmp_path_factory):
 @pytest.fixture(scope="module")
 def ingested(mock_dir, tmp_path_factory):
     out, reports = tmp_path_factory.mktemp("clean"), tmp_path_factory.mktemp("reports")
-    files = sorted(mock_dir.glob("modis/*.csv")) + sorted(mock_dir.glob("viirs/*.csv"))
+    files = firms_files(mock_dir)
     return out, reports, files, ingest(files, out, reports, "mock", today=TODAY)
 
 
@@ -99,6 +99,18 @@ def test_read_back(ingested):
     modis = df[df["sensor"] == "MODIS"]
     assert modis["confidence_pct"].notna().all()
     assert df.loc[df["sensor"] == "VIIRS", "confidence_pct"].isna().all()
+
+
+def test_nrt_tail_reads_like_a_real_download(ingested):
+    """The newest months arrive as NRT: no `type` column, `NRT` version suffix."""
+    out, _, _, _ = ingested
+    df = read_clean(out)
+    nrt = df["acq_datetime_utc"] >= pd.Timestamp("2026-07-01", tz="UTC")
+    assert nrt.sum() > 100 and (~nrt).sum() > 10_000
+    assert df.loc[nrt, "fire_type"].isna().all()
+    assert set(df.loc[nrt, "version"]) == {"6.1NRT", "2.0NRT"}
+    assert df.loc[~nrt, "fire_type"].notna().all()
+    assert set(df.loc[~nrt, "version"]) == {"6.1", "2"}
 
 
 def test_rerun_replaces_partitions(ingested, tmp_path):
