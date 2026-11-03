@@ -13,7 +13,7 @@ Nov 3, 2026. Two automated review passes over `contracts/` on `khalid/f1-data-co
 
 | # | Finding | Check in |
 |---|---|---|
-| 16 | `floor(round(x, 9))`: Python's `round` (half to even) and the usual TS `Math.round(x*1e9)/1e9` can disagree within ~1e-9 of a cell edge | PR #2 F4 `cell_id` |
+| 16 | `floor(round(x, 9))`: Python's `round` (half to even) and the usual TS `Math.round(x*1e9)/1e9` can disagree within ~1e-9 of a cell edge | **Done** in PR #2: it was the Python scalar against NumPy and TS; fixed, grid contract 1.0.2. See `pr-02-f4-cell-id.md` |
 | 11 | Rows with a bad `acq_time` (HH > 23, MM > 59) are dropped but no ingest-report counter covers them | PR #4 D2 |
 | **15** | `point_id` = SHA-1 of `platform\|lat\|lon\|acq_datetime_utc`, but the text formats (float repr, `Z` vs `+00:00`) aren't defined, so one hotspot can get different ids in archive, on-demand fetches, cache and exports | PR #4 D2 (`ingest.point_ids`) |
 | 18 | Platform start dates (NOAA-20 2018-04-01, NOAA-21 2023-04-01) are hard-coded and unverified; `platform_out_of_range` drops rows outside them | PR #4 D2 / PR #17 X4; verify on Nov 13 |
