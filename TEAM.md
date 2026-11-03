@@ -39,7 +39,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X7 OpenAPI snapshot + contract 1.1 notes — Khalid
+- F3 frontend skeleton (Next.js app in `frontend/`) — Khalid, with Khalid's go-ahead to start the frontend (partner: take over any U task you want, just say so)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -61,6 +61,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 17. X4 mock fidelity (real FIRMS layout) — PR #17
 18. X5 FIRMS download tool — PR #18
 19. X6 `/nrt` live hotspots — PR #19
+20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
