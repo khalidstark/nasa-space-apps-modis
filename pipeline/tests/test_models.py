@@ -12,7 +12,8 @@ from almatafi.grid import build as build_grid
 from almatafi.harmonize.__main__ import main
 from almatafi.harmonize.align import add_strata
 from almatafi.harmonize.build import HARMONIZED_SCHEMA, MODELS_SCHEMA, build
-from almatafi.harmonize.models import MODELS, fit, loyo, predict, scores
+from almatafi.harmonize.models import (ALPHA, MODELS, climatology_rows, fit, loyo, predict, scores, small_part,
+                                       tile_totals)
 from almatafi.ingest import ingest
 from almatafi.mock.generate import firms_files, generate, write
 from almatafi.mock.regions import REGIONS
@@ -20,11 +21,33 @@ from almatafi.mock.regions import REGIONS
 CELL = cells.cell_id(30.15, 31.25)
 
 
-def _pairs(x, y, years=None, cell=CELL, month=10, dn="D"):
-    n = len(x)
+def _pairs(x, y, years=None, cell=CELL, month=10, dn="D", y_big=None):
     df = pd.DataFrame({"cell_id": cell, "month": month, "daynight": dn, "x": np.asarray(x, float),
                        "y": np.asarray(y, float), "year": years if years is not None else 2015})
+    df["y_big"] = df["y"] if y_big is None else np.asarray(y_big, float)
     return add_strata(df)
+
+
+def test_m3_splits_at_the_floor_and_keeps_small_fires_where_viirs_saw_them():
+    """Big fires convert by ratio; small ones come from the cell's own climatology, averaged
+    over every overlap year (a year with nothing counts as 0), times the year's activity."""
+    years = [2013] * 20 + [2014] * 20
+    p = _pairs([2] * 40, [10] * 40, years=years, y_big=[4] * 40)
+    p.attrs["overlap_months"] = [(2013, 10), (2014, 10), (2015, 10), (2016, 10)]
+    params = fit(p, "M3")
+    assert params.loc[("D", "t453-m10"), "k"] == pytest.approx(2.0)   # Σ y_big / Σ x
+    # 40 rows × 6 small fires over 4 overlap Octobers.
+    assert params.attrs["small"].loc[(CELL, 10, "D")] == pytest.approx(40 * 6 / 4)
+    assert params.attrs["mean_x"].loc[(453, 10, "D")] == pytest.approx(80 / 4)
+    # A pre-2012 October where MODIS saw nothing anywhere in the tile: no big fires, and the
+    # small ones scaled down by the quiet year, but not zero.
+    rows = climatology_rows(params, [(2005, 10)], pd.DataFrame(columns=["cell_id", "year", "month", "daynight"]))
+    assert len(rows) == 1 and rows.iloc[0]["cell_id"] == CELL
+    got = small_part(params, rows, tile_totals(rows.assign(x=0.0), "x"))
+    assert got[0] == pytest.approx(60 * ALPHA / (20 + ALPHA))
+    # An average year (tile total = its mean) gets exactly the climatology.
+    avg = rows.assign(x=20.0)
+    assert small_part(params, avg, tile_totals(avg, "x"))[0] == pytest.approx(60)
 
 
 def test_m0_is_the_ratio_of_totals():
@@ -139,14 +162,17 @@ def test_models_table(built):
     root, _ = built
     m = pd.read_parquet(root / "harmonized" / "models.parquet")
     assert set(m["model"]) == set(MODELS)
-    assert set(m["step"]) == {"aqua_to_snpp", "terra_to_aqua", "noaa20_to_snpp"}
+    assert set(m["step"]) == {"aqua_to_snpp", "terra_to_aqua", "noaa20_to_snpp", "noaa21_to_snpp"}
     assert set(m["metric"]) == {"detections", "fire_days"}
     assert (m["n_obs"] >= 30).all()
+    viirs = m["step"].isin(["noaa20_to_snpp", "noaa21_to_snpp"])
     # r2_cv exists where held-out rows used that stratum: nearly every tile-month stratum.
     # Fallback strata that no cell ends up using have none.
-    tile_month = (m["model"] == "M1") & m["stratum_id"].str.match(r"^t\d+-m\d\d$")
+    tile_month = (m["model"] == "M1") & m["stratum_id"].str.match(r"^t\d+-m\d\d$") & (m["step"] == "aqua_to_snpp")
     assert m.loc[tile_month, "r2_cv"].notna().mean() > 0.9
-    assert m.loc[m["model"] != "M1", "r2_cv"].isna().all()
+    # VIIRS → VIIRS steps are always a plain ratio, so their scores are on M0.
+    assert m.loc[~viirs & (m["model"] != "M1"), "r2_cv"].isna().all()
+    assert m.loc[viirs & (m["model"] != "M0"), "r2_cv"].isna().all()
     assert set(json.loads(m.loc[m["model"] == "M1", "params"].iloc[0])) == {"a", "b", "s"}
 
 

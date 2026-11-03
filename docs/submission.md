@@ -15,7 +15,7 @@ Almatafi merges 25 years of NASA FIRMS fire detections from MODIS and VIIRS into
 1. Data: FIRMS MODIS C6.1 (Terra, Aqua) and VIIRS 375 m (Suomi NPP, NOAA 20, NOAA 21), standard archive plus near real time for the newest months.
 2. Cleaning: low confidence detections, volcanoes and other static sources removed.
 3. Grid: a global 0.1° grid of monthly detections and fire days, per satellite and pass, stored as Parquet.
-4. Harmonization: three models (ratio, log linear, quantile mapping) fitted per 10° tile and month on the overlap, scored by leave one year out; the best one converts 2001 to 2012. Result on real data: R² [real], raw jump at 2012 [real]×, harmonized [real]×.
+4. Harmonization: VIIRS is split at MODIS's detection floor (Sofiev and Kouznetsov 2026). Fires above it convert from MODIS by a ratio per 10° tile and month; fires below it come from each cell's own VIIRS record, scaled by the year's activity. Four models are scored by leave one year out, plus placebo break years, and the best one converts 2001 to 2012. NOAA 20 and NOAA 21 carry the record since S NPP stopped on Nov 2, 2026. Result on real data: R² [real], raw jump at 2012 [real]×, harmonized [real]×.
 5. App: a FastAPI backend (DuckDB over Parquet) and a Next.js web app with a MapLibre map on NASA GIBS imagery, the burning calendar, statistics, and CSV, GeoJSON and Cloud Optimized GeoTIFF exports.
 
 **NASA data used**

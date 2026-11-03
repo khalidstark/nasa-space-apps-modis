@@ -18,24 +18,35 @@ import numpy as np
 import pandas as pd
 
 from almatafi.harmonize.align import Aligned, overlap_pairs
-from almatafi.harmonize.models import MODELS, loyo, scores
+from almatafi.harmonize.models import MODELS, loyo, scores, tile_of
 
 SCATTER_MAX = 2000
 BREAK_YEAR = 2012
+# Placebo break years: if the harmonized series "jumps" as much at these as at 2012, the 2012
+# number means nothing. The years keep at least 4 years on each side.
+PLACEBO_YEARS = (2006, 2008, 2016, 2019)
 
 
-def _tile(df: pd.DataFrame) -> pd.Series:
-    return df["s_tile_all"].str[1:-5]  # "t453-mall" → "453"
+def _tile(df: pd.DataFrame) -> np.ndarray:
+    return tile_of(df["cell_id"])  # from the cell, so M3's climatology-only rows count too
+
+
+def _block_1deg(df: pd.DataFrame) -> np.ndarray:
+    c = df["cell_id"].to_numpy(dtype=np.int64)
+    return (c // 3600 // 10) * 360 + (c % 3600) // 10
 
 
 def cross_validate(aligned: Aligned, metric: str = "detections") -> dict:
-    """LOYO for every model on the Aqua → S-NPP bridge, scored on tile × month totals."""
+    """LOYO for every model on the Aqua → S-NPP bridge, scored on tile × month totals (what an
+    area calendar shows) and on 1° × month totals (a small area, where zero cells matter)."""
     pairs = overlap_pairs(aligned, metric, "aqua_to_snpp")
     out = {}
     for model in MODELS:
         cv = loyo(pairs, model)
         agg = cv.assign(tile=_tile(cv)).groupby(["tile", "year", "month"])[["x", "y", "pred"]].sum()
-        out[model] = {"scores": scores(agg["y"], agg["pred"]), "tile_months": agg}
+        small = cv.assign(block=_block_1deg(cv)).groupby(["block", "year", "month"])[["y", "pred"]].sum()
+        out[model] = {"scores": scores(agg["y"], agg["pred"]), "tile_months": agg,
+                      "scores_1deg": scores(small["y"], small["pred"])}
     return out
 
 
@@ -71,6 +82,29 @@ def _jump(series: pd.Series, by: pd.Series | None = None) -> float | None:
     s = series / by if by is not None else series
     before, after = s[s.index < BREAK_YEAR].mean(), s[s.index > BREAK_YEAR].mean()
     return None if not before or np.isnan(before) or np.isnan(after) else round(float(after / before), 3)
+
+
+def placebo_breaks(series: pd.Series) -> dict:
+    """The after ÷ before ratio at fake break years, for comparison with the 2012 one."""
+    out = {}
+    for year in PLACEBO_YEARS:
+        before, after = series[series.index < year], series[series.index > year]
+        if len(before) >= 4 and len(after) >= 4 and before.mean():
+            out[str(year)] = round(float(after.mean() / before.mean()), 3)
+    return out
+
+
+def season_check(harmonized: pd.DataFrame, last_year: int) -> dict:
+    """Does the fire season keep its shape across the switch? Mean share of each calendar
+    month in the year, MODIS era (2003–2011) vs VIIRS era (2013–last full year)."""
+    h = harmonized[harmonized["year"].between(2003, last_year) & (harmonized["year"] != BREAK_YEAR)]
+    monthly = h.groupby(["year", "month"])["value"].sum().unstack(fill_value=0.0)
+    share = monthly.div(monthly.sum(axis=1).replace(0, np.nan), axis=0)
+    before, after = share[share.index < BREAK_YEAR].mean(), share[share.index > BREAK_YEAR].mean()
+    if before.isna().all() or after.isna().all():
+        return {}
+    return {"corr_month_shares": round(float(np.corrcoef(before.fillna(0), after.fillna(0))[0, 1]), 3),
+            "peak_month_before": int(before.idxmax()), "peak_month_after": int(after.idxmax())}
 
 
 def truth_check(grid: pd.DataFrame, harmonized: pd.DataFrame, truth_dir: Path, last_year: int) -> dict | None:
@@ -120,13 +154,17 @@ def validation(aligned: Aligned, cv: dict, model: str, grid: pd.DataFrame, harmo
         "overlap_period": [f"{first // 12}-{first % 12 + 1:02d}", f"{last // 12}-{last % 12 + 1:02d}"],
         "cross_validation": "leave-one-year-out",
         "overall": cv[model]["scores"],
-        "by_model": [{"model": m, **{k: cv[m]["scores"][k] for k in ("r2", "bias", "mae", "rmse")}} for m in MODELS],
+        "by_model": [{"model": m, **{k: cv[m]["scores"][k] for k in ("r2", "bias", "mae", "rmse")},
+                      "r2_1deg": cv[m]["scores_1deg"]["r2"]} for m in MODELS],
         "break_test": {
             "raw_ratio_after_vs_before_2012": _jump(series["raw"]),
             "harmonized_ratio_after_vs_before_2012": _jump(series["harmonized"]),
             "pettitt_p_raw": pettitt_p(series["raw"]),
             "pettitt_p_harmonized": pettitt_p(series["harmonized"]),
+            # Not in data-products.md 1.0 (X14): fake break years and the season's shape.
+            "placebo_ratios_harmonized": placebo_breaks(series["harmonized"]),
         },
+        "season_check": season_check(harmonized, last_year),
         "series": {"years": series.index.tolist(), "raw": [int(v) for v in series["raw"]],
                    "harmonized": [round(float(v), 1) for v in series["harmonized"]]},
         "scatter_sample": [[int(a), int(b)] for a, b in zip(sample["x"], sample["y"])],
@@ -213,9 +251,10 @@ def report_md(v: dict) -> str:
         f"Model **{v['model']}**, leave-one-year-out on the Aqua → S-NPP overlap "
         f"{v['overlap_period'][0]} … {v['overlap_period'][1]}, scored on {v['unit_of_scoring']}.",
         "",
-        "| Model | R² | Bias | MAE | RMSE |",
-        "|---|---|---|---|---|",
-        *[f"| {m['model']} | {m['r2']} | {m['bias']} | {m['mae']} | {m['rmse']} |" for m in v["by_model"]],
+        "| Model | R² (tile) | R² (1°) | Bias | MAE | RMSE |",
+        "|---|---|---|---|---|---|",
+        *[f"| {m['model']} | {m['r2']} | {m.get('r2_1deg')} | {m['bias']} | {m['mae']} | {m['rmse']} |"
+          for m in v["by_model"]],
         "",
         f"Chosen model: n = {o['n']} tile-months, R² = {o['r2']}.",
         "",
@@ -225,6 +264,9 @@ def report_md(v: dict) -> str:
         "|---|---|---|",
         f"| Raw join | {b['raw_ratio_after_vs_before_2012']} | {b['pettitt_p_raw']} |",
         f"| Harmonized | {b['harmonized_ratio_after_vs_before_2012']} | {b['pettitt_p_harmonized']} |",
+        "",
+        f"Placebo break years (harmonized, after ÷ before): {b.get('placebo_ratios_harmonized')}.",
+        f"Season shape, MODIS era vs VIIRS era: {v.get('season_check')}.",
         "",
         "![Annual series](series.png)",
         "",
