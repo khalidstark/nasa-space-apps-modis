@@ -17,7 +17,7 @@ This file is how we stay in sync. Every work session starts and ends here.
 | Person | Area | Owns |
 |---|---|---|
 | Khalid | Data, harmonization, backend API | `pipeline/`, `backend/`, `data/` |
-| _Partner (add name)_ | Web app UI | `frontend/` |
+| Hamza | Web app UI | `frontend/` |
 | Both | Data contract, pitch | `contracts/`, `docs/` |
 
 _Proposed split; edit it together on day one._
@@ -32,38 +32,58 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 F3
-- Phase 2 (Nov 3 → Nov 8): U1 U2 U3 U4
-- Phase 3 (Nov 9 → Nov 12): B3c · U5 U6 · I1  (B3 split: B3a export + validation, B3b search, B3c admin)
+- Phase 1 (Oct 31 → Nov 2): F2 mostly done Nov 3: real FIRMS files (MODIS 2010 for Egypt, Argentina, Chile; VIIRS S-NPP and NOAA-20 2019 for Egypt) ingest with nothing dropped (`docs/reviews/pr-08-h1-align.md`). Khalid to confirm and close it
+- Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
+- **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md` · X21 coverage for regional builds: a day counts as observed only if the platform had a hotspot in the build's own area, so in small areas quiet days look like outages and H1 drops those months from the fits (two-region mock: Terra→Aqua keeps 6 of 108 months). The Nov 13 three-country build is fine (real Aqua 2010 has a hotspot on almost every day), but Egypt alone has hotspots on 121 of 365 days. Build coverage from global data or the platforms' operating days, or at least warn when a fit loses many months. Details: `docs/reviews/pr-08-h1-align.md`
+- **Before Nov 13** (from the PR #9 review): X22 the Terra-only months (2001-01 → 2002-06) are unreliable where Terra sees little. Nile Delta, against the mock's true fires and relative to the S-NPP years: 0.52 with PR #9's M1 and 0.71 with the top of the stack's M3 (Aqua years: 0.93–0.94), so the series steps up in July 2002; single months swing from 0.2× to 3×. Terra sees 0–4 hotspots a month there (Delta fires burn in the afternoon; Aqua sees 3.8× more than Terra in that tile, 1.5× worldwide), so no model can fix single months: with M0, which PR #10 picks on the full mock, the Terra-era total is right (0.95) but 9 of the 18 months are 0. The automatic model choice (PR #10) only scores Aqua → S-NPP, so it can't see any of this. Khalid: add a July 2002 break check next to the 2012 one in validation (X14 code), and score Terra → Aqua (or the Terra-era level) when choosing the model · Hamza: mark `converted_terra` months as less certain in the calendar (the API already returns `origin`) · both: a Method page limitation, and maybe a 1.1 proposal to start the default baseline in 2002-07. Details: `docs/reviews/pr-09-h2-models.md`, `pr-10-h3-validation.md`
+- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Harmonize time: leave-one-year-out (3 models × 2 metrics, even with `--model` forced) is ~40 s of a 65 s full-mock run (78k cell-months); time it on the Nov 13 build. Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`, `pr-10-h3-validation.md`
+- **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Exports are built in memory: the biggest allowed hotspot GeoJSON (200k points) takes ~400 MB, after a query that loads up to 1M points before checking the cap; stream it or lower the cap. Details: `docs/reviews/pr-06-b1-api.md`, `pr-11-b3a-export.md`
+- X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
+- **Open from the PR #1–#11 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #20: `CHANGES-1.1.md` should say GeoTIFF ≤ 10M pixels (lowered in the PR #11 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- PR #12 review (B3b `/search`) — Hamza
 
 ### In review (PR open, merge in this order)
-1. F1 data contract — PR #1
-2. F4 shared `cell_id` — PR #2
-3. D1 mock generator — PR #3
-4. D2 ingest → clean — PR #4
-5. D3 grid — PR #5
-6. B1 API skeleton + AOI parsing — PR #6
-7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
-8. H1 overpass alignment + strata — PR #8
-9. H2 conversion models + harmonized product — PR #9
-10. H3 validation + automatic model choice — PR #10
-11. B3a `/export` + `/validation` — PR #11
-12. B3b `/search` — PR #12
+1. B3b `/search` — PR #12
+2. B3c `/admin` — PR #13
+3. X1 CI (GitHub Actions + lockfiles) — PR #14
+4. X2 backend deploy setup (Docker + Render) — PR #15
+5. X3 demo-region cache — PR #16
+6. X4 mock fidelity (real FIRMS layout) — PR #17
+7. X5 FIRMS download tool — PR #18
+8. X6 `/nrt` live hotspots — PR #19
+9. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+10. F3 frontend skeleton (Next.js) — PR #21
+11. U1 + U3 + U4 explorer core — PR #22
+12. U2 map, drawing, place search — PR #23
+13. U5 exports, share link, offline fallback — PR #24
+14. U6 landing page + Method page — PR #25
+15. X8 submission drafts + docs/method.md — PR #26
+16. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+17. X10 on-demand hotspots outside stored areas — PR #28
+18. X11 frontend fixes from an independent review — PR #29
+19. X12 explorer redesign — PR #30
+20. X13 backend and pipeline bug fixes — PR #31
+21. X14 harmonization v2 from the literature — PR #32
+22. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
-Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
+Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
-- [x] B2 /calendar, /stats, /hotspots on mock — Khalid (Nov 2), PR waiting for partner review (merge after B1)
-- [x] B1 FastAPI skeleton + /health + /regions + AOI parsing — Khalid (Nov 2), PR waiting for partner review (merge after D3)
-- [x] D3 grid: detections + fire_days, coverage, static mask — Khalid (Nov 2), PR waiting for partner review (merge after D2)
-- [x] D2 ingest → clean → GeoParquet — Khalid (Nov 2), PR waiting for partner review (merge after D1)
-- [x] D1 mock FIRMS generator — Khalid (Nov 2), PR waiting for partner review (merge after F4)
-- [x] F4 shared `cell_id` (Python + TS) — Khalid (Nov 2), PR waiting for partner review
+- [x] B3a `/export` + `/validation` — Khalid, Hamza (PR #11, merged Nov 3)
+- [x] H3 validation + automatic model choice — Khalid, Hamza (PR #10, merged Nov 3)
+- [x] H2 conversion models + harmonized product — Khalid, Hamza (PR #9, merged Nov 3)
+- [x] H1 overpass alignment + strata — Khalid, Hamza (PR #8, merged Nov 3)
+- [x] B2 `/calendar`, `/stats`, `/hotspots` on mock — Khalid, Hamza (PR #7, merged Nov 3)
+- [x] B1 FastAPI skeleton + /health + /regions + AOI parsing — Khalid, Hamza (PR #6, merged Nov 3). Khalid to look at the review fixes
+- [x] D3 grid: detections + fire_days, coverage, static mask — Khalid, Hamza (PR #5, merged Nov 3). Khalid to look at the review fixes
+- [x] D2 ingest → clean points — Khalid, Hamza (PR #4, merged Nov 3). Khalid to look at the review fixes
+- [x] D1 mock FIRMS generator — Khalid, Hamza (PR #3, merged Nov 3). firms-input 1.0.1 still needs Khalid's OK; Khalid to look at the review fixes
+- [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Hamza (PR #2, merged Nov 3). Contract 1.0.2 still needs Khalid's OK
+- [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Hamza (PR #1, merged Nov 3)
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
@@ -73,10 +93,76 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 - **Oct 31:** No prediction chart, no gamification. Anomaly detection instead.
 - **Oct 31:** Global coverage: harmonized 0.1° monthly grid for anywhere; full hotspot points for demo regions, on-demand elsewhere.
 - **Oct 31:** Function first. UI polish (Higgsfield 3D scroll, tracking shots) waits until the core works on real data. globe.gl is allowed now.
+- **Nov 3:** Hosting (I1, agreed by Khalid and Hamza): the frontend is a static export on Cloudflare Workers (almatafi.monitorthesituations.com); the backend runs on Hamza's VPS in rootless Podman behind a Cloudflare Tunnel (almatafi-api.monitorthesituations.com), so there's no cold start. Not Render (it sleeps) or Vercel. Every merge to `main` that passes the tests deploys itself. Details: `deploy/README.md`.
 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (12)
+- Did: reviewed PR #11 (`docs/reviews/pr-11-b3a-export.md`). Exports check out on the full mock: grid CSV totals match `/calendar`, every GeoTIFF pixel matches the CSV, hotspot exports match `/hotspots`. Fixed: a GeoTIFF at the old 30M-pixel cap took +640 MB on an API capped at 1 GB; the cap is now 10M (+250 MB). Big hotspot exports (~400 MB at 200k points) added to X19. Merged `main` into PR #11.
+- Next: Khalid looks at the cap change; review PR #12 (B3b `/search`).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (11)
+- Did: reviewed PR #10 (`docs/reviews/pr-10-h3-validation.md`). Fixed: the break test's raw join added Terra and Aqua together, unlike the app's raw MODIS view, so it showed a 2.9× jump at 2012 instead of 4.6× (against the true fires: 3.2–14.8× per region, not 1.7–11.6×); an R² of exactly 0 counted as missing in the model choice. X22 updated: the model choice only scores Aqua → S-NPP; PR #10's M0 gets the Delta's Terra-era total right (0.95) but half its Terra months are 0, and the top of the stack's M3 gives 0.71. Leave-one-year-out run time added to X18. Merged `main` into PR #10.
+- Next: Khalid looks at the `validate.py` fix; review PR #11 (B3a `/export` + `/validation`).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (10)
+- Did: reviewed PR #9 (`docs/reviews/pr-09-h2-models.md`). No code fixes needed; the models, mass factor, leave-one-year-out and product match the contract. Compared the harmonized output with the mock's true fires per era: the 2012 break is fine, but the Nile Delta's Terra-only months come out at about half to 0.7 of their true level, so the series steps up in July 2002 (X22, before Nov 13). Merged `main` into PR #9.
+- Next: Khalid adds the July 2002 check to validation; Hamza marks Terra-only months in the calendar; review PR #10 (H3 validation + automatic model choice).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (9)
+- Did: reviewed PR #8 (`docs/reviews/pr-08-h1-align.md`). No code fixes needed. Found that small builds lose most quiet months from the fits because coverage comes from the build's own detections (X21, before Nov 13). Harmonize memory added to X18. PR #1 finding #17 answered: January 2012 is converted Aqua. Checked real FIRMS files (most of F2): MODIS 2010 for Egypt, Argentina and Chile (71,180 rows) and VIIRS 2019 for Egypt (67,424 rows) ingest with nothing dropped; NOAA-20 starts 2018-04-01 as `platforms.py` says; MODIS coordinates have up to 4 decimals like the mock. Merged `main` into PR #8.
+- Next: Khalid confirms F2 and picks up X21; review PR #9 (H2 conversion models + harmonized product).
+- Broken / blocked: nothing. Note: 70% of Egypt's 2019 VIIRS detections are static sources (type 2), so the static mask matters a lot for the Nile Delta live layer, which has no type.
+
+### Nov 3 — Hamza (8)
+- Did: reviewed PR #7 (9 findings, `docs/reviews/pr-07-b2-endpoints.md`). No code fixes needed here: three contract gaps (status with fewer than 3 baseline years, raw MODIS adding Terra and Aqua, calendar vs hotspots counting different satellites) are already fixed by X13 (PR #31). Added the hotspot filter's fixed MODIS threshold and the SQL data paths to the open-items line. PR #1 finding #20 answered. The calendar query takes ~0.6 s on one CPU over a 100M-row grid. Merged `main` into PR #7.
+- Next: review PR #8 (H1 overpass alignment + strata) and check PR #1 finding #17 (January 2012) there.
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (7)
+- Did: reviewed PR #6 (13 findings, `docs/reviews/pr-06-b1-api.md`). Fixed: a circle around a pole keeps its true size (500 km at 86°N measured 3.6× too big as a polar cap); a shape in parts on both sides of 180° (Fiji, the Aleutians) gets a small crossing bbox, not a world-wide one; a JSON syntax error no longer names field "1"; 405 keeps the `Allow` header. PR #1 finding #7 confirmed and kept as the contract rule. Added X19 (API hardening: request-size limit, slow small-area fallback, plain-text 500s without CORS) and X20 (show the area small-area counts cover) to the Board, plus one line with the open items from the PR #1–#6 reviews. Merged `main` into PR #6.
+- Next: Khalid looks at the fixes in his area and picks up X19; review PR #7 (B2 `/calendar`, `/stats`, `/hotspots`) and check the `series.py` SQL paths there.
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (with Claude) (2)
+- Did: fixed the globe flickering while scrolling (landing and Method pages). Single frames went fully black: the Earth shader's rim took `pow()` of `1 - dot(N, V)`, which rounds a hair below 0 where the globe faces the camera; on Apple GPUs that is NaN, and the bloom pass spreads one NaN pixel over the whole frame. Clamped it (`frontend/lib/orbit/shaders.ts`, one line, commit 91c156a on PR #34 since `main` doesn't have the globe yet). Measured on the live site while scrolling: 19 black frames in 1,249 before, 0 in 1,812 after. Not a deploy or VPS problem.
+- Next: Khalid, this touches X15's shader; it reaches `main` with PR #34.
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (6)
+- Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
+- Next: Khalid looks at the fixes in his area; add the static-mask limitation to the Method page (PR #26); review PR #6 (B1 API skeleton + AOI parsing).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (5)
+- Did: I1, PR #34. Live: frontend https://almatafi.monitorthesituations.com (Cloudflare Workers, static export; backup almatafi.hamzaosama5645.workers.dev), API https://almatafi-api.monitorthesituations.com (Hamza's VPS, rootless Podman under its own user `almatafi`, Cloudflare Tunnel, no open ports, 1 GB/1 CPU caps). `.github/workflows/deploy.yml`: after `tests` passes on `main`, the API image goes to GHCR and the VPS picks it up within 5 min (rolls back if `/api/health` fails, tested); the frontend deploys with wrangler. Headless Chrome check on the live site 18/18 (calendar, stats, map, exports, share links, offline copy). `deploy/README.md` has the commands. Hamza added to Roles.
+- Next: remove the temporary `push: hamza/i1-deploy` trigger in `deploy.yml` before merging. On Nov 13 (R2/R3): real data bundle via `ALMATAFI_DATA_URL` in the VPS's `api.env`; it re-downloads on every container recreate, so decide on a data volume then. `render.yaml` is unused now.
+- Broken / blocked: nothing now. The Cloudflare secrets are in and both deploy jobs pass (the token's expiry window started in Feb 2027 at first; fixed). About 3 min of API downtime during setup while fixing rollback (pod → network) and the health check; the offline copy covered the demo regions.
+
+### Nov 3 — Hamza (4)
+- Did: reviewed PR #4 (10 findings, `docs/reviews/pr-04-d2-ingest.md`). Fixed: a second file for the same year no longer deletes the first one's points (merged, archive copy wins over NRT); platform end dates, non-finite values and `instrument` are checked; `point_id` text no longer depends on pandas iteration; the re-run test now tests something. Added X18 (ingest memory) to the Board. Merged `main` into PR #4.
+- Next: Khalid looks at the fixes in his area; review PR #5 (D3 grid).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (3)
+- Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
+- Next: Khalid OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
+- Broken / blocked: nothing.
+
+### Nov 3 — Hamza (2)
+- Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.
+- Next: Khalid OKs grid 1.0.2; review PR #3 (D1 mock generator).
+- Broken / blocked: nothing. Note: the ID X15 is used twice: for the contract 1.0.1 fixes (Board, Done) and by the branch `khalid/x15-cinematic-ui`. Rename one.
+
+### Nov 3 — Hamza
+- Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
+- Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
+- Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
 
 ### Nov 2 — Khalid (11)
 - Did: B3b. `GET /api/search` proxies Nominatim per its usage policy (identifying User-Agent, ≤ 1 request/s, 24 h cache), maps results to the api.md shape, simplifies polygons to ≤ 2,000 vertices, and turns failures into 502. Tested against a fake Nominatim only; no real requests were made. 124 backend tests pass.
@@ -134,6 +220,11 @@ _Newest first. One entry per work session._
 - Run: `cd pipeline && uv run pytest` · `node --test frontend/lib/grid.test.ts` (Node 22.18+).
 - Next: partner reviews the PR (especially where `grid.ts` sits in `frontend/`); then F3 skeleton, D1 mock generator.
 - Broken / blocked: `uv` isn't installed on Khalid's Mac yet (`brew install uv`); tests were run in a plain venv.
+
+### Nov 1 — Khalid
+- Did: F1 data contract: `contracts/README.md`, `firms-input.md`, `grid.md` (cell_id + test vectors + strata), `data-products.md`, `api.md` (10 endpoints, AOI forms, errors, shareable URL).
+- Next: partner reviews the PR; then F3 repo skeleton / F4 cell_id implementation.
+- Broken / blocked: FIRMS column names and enum spellings are from the docs and still need checking on the first real file.
 
 ### Oct 31 — Khalid (3)
 - Did: researched the 2025 Global Winners; added PLAN.md §14 (site structure, case study, deliverables, keep-alive rules) and the Cairo event dates (Nov 13–14).
