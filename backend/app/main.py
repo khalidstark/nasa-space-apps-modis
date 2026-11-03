@@ -9,6 +9,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import errors
+from app.admin import GeoBoundaries
+from app.admin import router as admin_router
 from app.aoi import AdminStore
 from app.config import Settings
 from app.data import DataStore
@@ -26,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.data = DataStore(settings.data_dir)
     app.state.admin = AdminStore(settings.data_dir / "admin")
+    app.state.boundaries = GeoBoundaries(settings.geoboundaries_url, settings.data_dir / "admin")
     app.state.regions = REGIONS
     app.state.search = Nominatim(settings.nominatim_url, f"almatafi/0.1 (NASA Space Apps Cairo; {settings.contact})")
     app.state.started = time.monotonic()
@@ -56,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(export_router)
     app.include_router(search_router)
+    app.include_router(admin_router)
     return app
 
 
