@@ -36,46 +36,47 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md` · X21 coverage for regional builds: a day counts as observed only if the platform had a hotspot in the build's own area, so in small areas quiet days look like outages and H1 drops those months from the fits (two-region mock: Terra→Aqua keeps 6 of 108 months). The Nov 13 three-country build is fine (real Aqua 2010 has a hotspot on almost every day), but Egypt alone has hotspots on 121 of 365 days. Build coverage from global data or the platforms' operating days, or at least warn when a fit loses many months. Details: `docs/reviews/pr-08-h1-align.md`
+- **Before Nov 13** (from the PR #9 review): X22 the Terra-only months (2001-01 → 2002-06) are unreliable where Terra sees little. Nile Delta, against the mock's true fires and relative to the S-NPP years: 0.52 with PR #9's M1 and 0.71 with the top of the stack's M3 (Aqua years: 0.93–0.94), so the series steps up in July 2002; single months swing from 0.2× to 3×. Terra sees 0–4 hotspots a month there (Delta fires burn in the afternoon; Aqua sees 3.8× more than Terra in that tile, 1.5× worldwide), so no model can fix it. Khalid: add a July 2002 break check next to the 2012 one in validation (X14 code) · Hamza: mark `converted_terra` months as less certain in the calendar (the API already returns `origin`) · both: a Method page limitation, and maybe a 1.1 proposal to start the default baseline in 2002-07. Details: `docs/reviews/pr-09-h2-models.md`
 - **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Details: `docs/reviews/pr-06-b1-api.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#8 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · rename one of the two X15s
+- **Open from the PR #1–#9 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500, calendar totals and medians come from the rounded values; real MODIS files say `version` 6.2, not 6.1) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. H1 overpass alignment + strata — PR #8 (`main` merged in)
-2. H2 conversion models + harmonized product — PR #9
-3. H3 validation + automatic model choice — PR #10
-4. B3a `/export` + `/validation` — PR #11
-5. B3b `/search` — PR #12
-6. B3c `/admin` — PR #13
-7. X1 CI (GitHub Actions + lockfiles) — PR #14
-8. X2 backend deploy setup (Docker + Render) — PR #15
-9. X3 demo-region cache — PR #16
-10. X4 mock fidelity (real FIRMS layout) — PR #17
-11. X5 FIRMS download tool — PR #18
-12. X6 `/nrt` live hotspots — PR #19
-13. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-14. F3 frontend skeleton (Next.js) — PR #21
-15. U1 + U3 + U4 explorer core — PR #22
-16. U2 map, drawing, place search — PR #23
-17. U5 exports, share link, offline fallback — PR #24
-18. U6 landing page + Method page — PR #25
-19. X8 submission drafts + docs/method.md — PR #26
-20. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-21. X10 on-demand hotspots outside stored areas — PR #28
-22. X11 frontend fixes from an independent review — PR #29
-23. X12 explorer redesign — PR #30
-24. X13 backend and pipeline bug fixes — PR #31
-25. X14 harmonization v2 from the literature — PR #32
-26. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. H2 conversion models + harmonized product — PR #9 (`main` merged in)
+2. H3 validation + automatic model choice — PR #10
+3. B3a `/export` + `/validation` — PR #11
+4. B3b `/search` — PR #12
+5. B3c `/admin` — PR #13
+6. X1 CI (GitHub Actions + lockfiles) — PR #14
+7. X2 backend deploy setup (Docker + Render) — PR #15
+8. X3 demo-region cache — PR #16
+9. X4 mock fidelity (real FIRMS layout) — PR #17
+10. X5 FIRMS download tool — PR #18
+11. X6 `/nrt` live hotspots — PR #19
+12. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+13. F3 frontend skeleton (Next.js) — PR #21
+14. U1 + U3 + U4 explorer core — PR #22
+15. U2 map, drawing, place search — PR #23
+16. U5 exports, share link, offline fallback — PR #24
+17. U6 landing page + Method page — PR #25
+18. X8 submission drafts + docs/method.md — PR #26
+19. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+20. X10 on-demand hotspots outside stored areas — PR #28
+21. X11 frontend fixes from an independent review — PR #29
+22. X12 explorer redesign — PR #30
+23. X13 backend and pipeline bug fixes — PR #31
+24. X14 harmonization v2 from the literature — PR #32
+25. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] H1 overpass alignment + strata — Khalid, Hamza (PR #8, merged Nov 3)
 - [x] B2 `/calendar`, `/stats`, `/hotspots` on mock — Khalid, Hamza (PR #7, merged Nov 3)
 - [x] B1 FastAPI skeleton + /health + /regions + AOI parsing — Khalid, Hamza (PR #6, merged Nov 3). Khalid to look at the review fixes
 - [x] D3 grid: detections + fire_days, coverage, static mask — Khalid, Hamza (PR #5, merged Nov 3). Khalid to look at the review fixes
@@ -97,6 +98,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (10)
+- Did: reviewed PR #9 (`docs/reviews/pr-09-h2-models.md`). No code fixes needed; the models, mass factor, leave-one-year-out and product match the contract. Compared the harmonized output with the mock's true fires per era: the 2012 break is fine, but the Nile Delta's Terra-only months come out at about half to 0.7 of their true level, so the series steps up in July 2002 (X22, before Nov 13). Merged `main` into PR #9.
+- Next: Khalid adds the July 2002 check to validation; Hamza marks Terra-only months in the calendar; review PR #10 (H3 validation + automatic model choice).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (9)
 - Did: reviewed PR #8 (`docs/reviews/pr-08-h1-align.md`). No code fixes needed. Found that small builds lose most quiet months from the fits because coverage comes from the build's own detections (X21, before Nov 13). Harmonize memory added to X18. PR #1 finding #17 answered: January 2012 is converted Aqua. Checked real FIRMS files (most of F2): MODIS 2010 for Egypt, Argentina and Chile (71,180 rows) and VIIRS 2019 for Egypt (67,424 rows) ingest with nothing dropped; NOAA-20 starts 2018-04-01 as `platforms.py` says; MODIS coordinates have up to 4 decimals like the mock. Merged `main` into PR #8.
@@ -147,6 +153,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 2 — Khalid (8)
+- Did: H2. `python -m almatafi.harmonize` fits M0/M1/M2 per stratum, pass, step and metric, and writes `harmonized_monthly.parquet` and `models.parquet`, with a mass factor so converted totals keep the fires MODIS can't see. On mock, against the true fires: the raw stitched series jumps 1.9–12.6× at 2012, the harmonized one stays at 0.95–1.11× in all 6 regions. The backend's harmonized view works now: Río Negro Jul 2026 is z 6.7 against 25 baseline years. 141 pipeline tests pass.
+- Next: H3 validation (leave-one-year-out by model, break test, plots), then pick the model automatically.
+- Broken / blocked: default model is M1 until H3 picks by validation. `models.parquet` adds a `metric` column (contract 1.1).
 
 ### Nov 2 — Khalid (7)
 - Did: H1. `almatafi/harmonize/align.py` decides which platform stands for each month (Terra → Aqua → S-NPP, NOAA-20 for S-NPP outages), lines the platforms up per cell-month, attaches the grid.md §6 strata with their fallback chain, and builds the overlap pairs for the three conversion steps. On mock: 18 Terra months, 115 Aqua, 175 S-NPP, and NOAA-20 fills exactly the planted Jul–Aug 2022 outage. 127 pipeline tests pass.
