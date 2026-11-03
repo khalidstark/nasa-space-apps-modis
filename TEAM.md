@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X14 harmonization v2 from the literature (scan angle, FRP floor, zero cells) — Khalid (Claude), Nov 3
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -72,6 +72,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 29. X11 frontend fixes from an independent review — PR #29
 30. X12 explorer redesign — PR #30
 31. X13 backend and pipeline bug fixes — PR #31
+32. X14 harmonization v2 from the literature — PR #32
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
