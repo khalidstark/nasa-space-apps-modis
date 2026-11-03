@@ -40,31 +40,31 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Harmonize builds its wide tables in pandas, ~165 B per grid row at peak (~16 GB for 10⁸ rows). Harmonize time: leave-one-year-out (3 models × 2 metrics, even with `--model` forced) is ~40 s of a 65 s full-mock run (78k cell-months); time it on the Nov 13 build. Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`, `pr-08-h1-align.md`, `pr-10-h3-validation.md`
 - **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Exports are built in memory: the biggest allowed hotspot GeoJSON (200k points) takes ~400 MB, after a query that loads up to 1M points before checking the cap; stream it or lower the cap. The `/nrt` cache keeps up to 32 answers as DataFrames (each FIRMS call may bring 50 MB of CSV, ~100 MB in pandas), and X10's longer ranges share it: cap it by rows or bytes. Details: `docs/reviews/pr-06-b1-api.md`, `pr-11-b3a-export.md`, `pr-19-x6-nrt.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (in `CHANGES-1.1.md`; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#20 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the README's CI sentence: tests run on PRs and pushes to `main`, not every push (PR #14 review); the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: offline mode only has harmonized `/stats` (default baseline) and the default month's hotspots, so other views and months should say what's missing, not show blanks (PR #16 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
+- **Open from the PR #1–#21 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #23: the map can fit a search result's bbox with west > east (Fiji, Chukotka; from the PR #12 review) · at PR #24: offline mode only has harmonized `/stats` (default baseline) and the default month's hotspots, so other views and months should say what's missing, not show blanks (PR #16 review) · at PR #24: a share link with an admin area on a server without that country cached can send `/calendar` before `/api/admin` has fetched it (404; the demo countries are prefetched; from the PR #13 review) · at PR #32: NOAA-20/21-filled rows record the chosen model (e.g. M3) although X14 converts them with M0 · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-2. F3 frontend skeleton (Next.js) — PR #21
-3. U1 + U3 + U4 explorer core — PR #22
-4. U2 map, drawing, place search — PR #23
-5. U5 exports, share link, offline fallback — PR #24
-6. U6 landing page + Method page — PR #25
-7. X8 submission drafts + docs/method.md — PR #26
-8. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-9. X10 on-demand hotspots outside stored areas — PR #28
-10. X11 frontend fixes from an independent review — PR #29
-11. X12 explorer redesign — PR #30
-12. X13 backend and pipeline bug fixes — PR #31
-13. X14 harmonization v2 from the literature — PR #32
-14. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. F3 frontend skeleton (Next.js) — PR #21
+2. U1 + U3 + U4 explorer core — PR #22
+3. U2 map, drawing, place search — PR #23
+4. U5 exports, share link, offline fallback — PR #24
+5. U6 landing page + Method page — PR #25
+6. X8 submission drafts + docs/method.md — PR #26
+7. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+8. X10 on-demand hotspots outside stored areas — PR #28
+9. X11 frontend fixes from an independent review — PR #29
+10. X12 explorer redesign — PR #30
+11. X13 backend and pipeline bug fixes — PR #31
+12. X14 harmonization v2 from the literature — PR #32
+13. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X7 OpenAPI snapshot + contract 1.1 proposals — Khalid, Hamza (PR #20, merged Nov 3)
 - [x] X6 `/nrt` live hotspots — Khalid, Hamza (PR #19, merged Nov 3)
 - [x] X5 FIRMS download tool — Khalid, Hamza (PR #18, merged Nov 3)
 - [x] X4 mock fidelity (real FIRMS layout) — Khalid, Hamza (PR #17, merged Nov 3)
@@ -98,6 +98,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (22)
+- Did: reviewed PR #21 (`docs/reviews/pr-21-f3-frontend.md`). Fixed: queries retried 4xx answers (a refused big area did the slow backend work twice); now only network errors and 5xx get one more try (`lib/retry.ts`, tested). The README's CI sentence can only change at PR #34 without conflicts, so it's on the Board for then. Lint, typecheck, tests and build pass. Merged `main` into PR #21.
+- Next: review PR #22 (U1 + U3 + U4 explorer core).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (21)
 - Did: reviewed PR #20 (`docs/reviews/pr-20-x7-openapi.md`). Fixed `CHANGES-1.1.md`: MODIS version 6.2, and GeoTIFF ≤ 10M pixels. Added the seven 1.1 items from the PR #1–#19 reviews (instrument in `bad_value`, bad `acq_time`, the grid's MODIS threshold, calendar rounding, 413/500, small-area coverage, `/search` names and bbox). The OpenAPI snapshot still matches the backend with today's fixes. Merged `main` into PR #20.
@@ -208,6 +213,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 3 — Khalid (20)
+- Did: F3 frontend skeleton, since Khalid asked me to start the frontend. Next.js 16 (App Router) + TypeScript in `frontend/`, with the mockup's fonts and colour tokens in plain CSS, a shared nav and footer, and stub pages for `/`, `/explore`, `/method`. `lib/api.ts` is a typed client: request types are generated from `contracts/openapi.json` (`npm run gen:api`), response types are written from api.md, and errors use the api.md error shape. CI's `grid-ts` job became a `frontend` job: npm ci, API types up to date, lint, typecheck, tests (12), build.
+- Next: U1/U3/U4 explorer core (shared state, burning calendar, stats, hotspot details), then U2 map, U5, U6.
+- Broken / blocked: partner, the frontend is your area; I'm building it because Khalid asked. Take over or rewrite anything.
 
 ### Nov 3 — Khalid (19)
 - Did: X7. `contracts/openapi.json` is generated from the backend (`python -m app.openapi`), and a test fails when it's stale. `contracts/CHANGES-1.1.md` lists every point where the code goes beyond or differs from the 1.0 contracts (21 items, with checkboxes) for us to agree on together. 182 backend tests pass.
