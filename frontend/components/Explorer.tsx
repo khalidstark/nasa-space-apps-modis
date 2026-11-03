@@ -1,0 +1,148 @@
+"use client";
+
+// The explorer (U1): filters on the left, map in the middle, the selected month and hotspot
+// on the right, the burning calendar underneath. Everything reads the shared selection.
+
+import Link from "next/link";
+import { useEffect } from "react";
+import type { ApiError, Region } from "@/lib/api";
+import { monthLabel } from "@/lib/format";
+import { useCalendar, useHotspots, useRegions, useStats } from "@/lib/queries";
+import { useSelection } from "@/lib/store";
+import AreaPanel from "./AreaPanel";
+import Brand from "./Brand";
+import Calendar from "./Calendar";
+import HotspotPanel from "./HotspotPanel";
+import StatsPanel from "./StatsPanel";
+import "./explorer.css";
+
+const FALLBACK_REGIONS: Pick<Region, "region_id" | "name" | "country" | "default_month">[] = [
+  { region_id: "nile-delta", name: "Nile Delta", country: "Egypt", default_month: "2026-10" },
+  { region_id: "rio-negro", name: "Río Negro", country: "Argentina", default_month: "2026-07" },
+];
+
+const YEARS = Array.from({ length: new Date().getUTCFullYear() - 2000 + 1 }, (_, i) => 2000 + i);
+
+const UNIT_NOTE = {
+  harmonized: "harmonized (VIIRS S-NPP-equivalent)",
+  modis: "raw MODIS (Terra + Aqua)",
+  viirs: "raw VIIRS S-NPP",
+} as const;
+
+export default function Explorer({ mapSlot }: { mapSlot?: React.ReactNode }) {
+  const s = useSelection();
+  const regions = useRegions();
+  const cal = useCalendar(s.aoi, s.start, s.end, s.view, s.metric);
+  const stats = useStats(s.aoi, s.month, s.view, s.metric);
+  const hotspots = useHotspots(s.aoi, s.month, s.view);
+
+  // A month outside the calendar (new area, raw VIIRS before 2012) falls back to the newest one.
+  const data = cal.data;
+  useEffect(() => {
+    if (!data || cal.isPlaceholderData) return;
+    const observed = data.years.flatMap((y, i) => data.matrix[i].map((v, m) => (v === null ? null : `${y}-${String(m + 1).padStart(2, "0")}`)))
+      .filter((x): x is string => x !== null);
+    if (observed.length && (s.month === null || !observed.includes(s.month))) s.selectMonth(observed[observed.length - 1]);
+  }, [data, cal.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const regionList = regions.data?.regions ?? FALLBACK_REGIONS;
+  const activeRegion = s.aoi.type === "region" ? s.aoi.region_id : null;
+
+  return (
+    <div className="explorer">
+      <header className="topbar">
+        <Brand size={26} />
+        <div className="pills" role="group" aria-label="Demo regions">
+          {regionList.map((r) => (
+            <button key={r.region_id} type="button" className="pill" aria-pressed={activeRegion === r.region_id}
+                    onClick={() => s.setAoi({ type: "region", region_id: r.region_id }, `${r.name}, ${r.country}`, r.default_month)}>
+              {r.name}, {r.country}
+            </button>
+          ))}
+        </div>
+        <div className="exports" id="exports-slot">
+          <Link href="/method" className="muted" style={{ fontSize: 14 }}>How it works</Link>
+        </div>
+      </header>
+
+      <div className="main">
+        <aside className="rail" aria-label="Filters">
+          <AreaPanel />
+          <div className="box">
+            <h2>Years</h2>
+            <div className="grid2">
+              <label className="field">From
+                <select value={s.start.slice(0, 4)} onChange={(e) => s.setRange(`${e.target.value}-01`, s.end)}>
+                  {YEARS.map((y) => <option key={y} value={y} disabled={s.end !== null && `${y}` > s.end.slice(0, 4)}>{y}</option>)}
+                </select>
+              </label>
+              <label className="field">To
+                <select value={s.end ? s.end.slice(0, 4) : "newest"}
+                        onChange={(e) => s.setRange(s.start, e.target.value === "newest" ? null : `${e.target.value}-12`)}>
+                  <option value="newest">Newest</option>
+                  {YEARS.map((y) => <option key={y} value={y} disabled={`${y}` < s.start.slice(0, 4)}>{y}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+          <div className="box">
+            <h2>Data</h2>
+            <fieldset className="radios">
+              <legend className="sr-only">Data view</legend>
+              {([["harmonized", "Harmonized (recommended)"], ["modis", "Raw MODIS only"], ["viirs", "Raw VIIRS only"]] as const).map(([v, label]) => (
+                <label key={v} className="radio">
+                  <input type="radio" name="view" value={v} checked={s.view === v} onChange={() => s.setView(v)} />{label}
+                </label>
+              ))}
+            </fieldset>
+            <fieldset className="radios">
+              <legend className="sr-only">Count</legend>
+              {([["detections", "Hotspot detections"], ["fire_days", "Fire days (cell-days)"]] as const).map(([v, label]) => (
+                <label key={v} className="radio">
+                  <input type="radio" name="metric" value={v} checked={s.metric === v} onChange={() => s.setMetric(v)} />{label}
+                </label>
+              ))}
+            </fieldset>
+            <Link href="/method" style={{ fontSize: 14 }}>How harmonization works →</Link>
+          </div>
+        </aside>
+
+        <section className="mapcol" aria-label="Map">
+          {mapSlot ?? <div className="map-placeholder"><p className="hint">The map arrives in U2.</p></div>}
+        </section>
+
+        <aside className="side" aria-label="Details">
+          <StatsPanel stats={stats.data} loading={stats.isFetching} error={stats.error as ApiError | null}
+                      month={s.month} unit={cal.data?.unit ?? ""} />
+          <HotspotPanel data={hotspots.data} loading={hotspots.isFetching} error={hotspots.error as ApiError | null}
+                        selected={s.hotspot} onSelect={s.selectHotspot} />
+        </aside>
+      </div>
+
+      <section className="calwrap" aria-label="Burning activity calendar">
+        <div className="cal">
+          <div className="calhead">
+            <h2>Burning activity calendar</h2>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {s.aoiLabel} · monthly {s.metric === "detections" ? "hotspot counts" : "fire days"}, {UNIT_NOTE[s.view]}.
+              {s.month && <> Selected: <strong style={{ color: "var(--text)" }}>{monthLabel(s.month)}</strong>.</>}
+            </span>
+          </div>
+          {s.view !== "harmonized" && (
+            <p className="warn" role="note">
+              Raw view: MODIS and VIIRS counts are not comparable across 2012, when VIIRS started seeing 3–5× more
+              hotspots for the same fires. Switch back to Harmonized to compare years.
+            </p>
+          )}
+          {cal.error && <p className="error" role="alert">{(cal.error as ApiError).message}</p>}
+          {!cal.data && !cal.error && <div className="cal-skeleton" aria-busy="true">Loading the calendar…</div>}
+          {cal.data && (
+            <div className="cal-body" style={{ opacity: cal.isPlaceholderData ? 0.5 : 1 }}>
+              <Calendar data={cal.data} selected={s.month} onSelect={s.selectMonth} />
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

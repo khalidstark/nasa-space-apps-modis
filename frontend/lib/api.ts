@@ -85,6 +85,9 @@ export type Validation = {
   strata: { total: number; fallback_used: number };
 };
 
+export type AdminAreas = GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon,
+  { admin_id: string; name: string | null; level?: number; country?: string }> & { meta: Meta };
+
 export type Health = {
   status: string; data_version: string; uptime_s: number;
   sources: { harmonized: boolean; points: boolean; nrt: boolean };
@@ -135,6 +138,8 @@ export const api = {
   search: (q: string, signal?: AbortSignal) =>
     call<{ results: Place[]; meta: Meta }>(`/api/search?q=${encodeURIComponent(q)}&limit=5`, { signal }),
   validation: (signal?: AbortSignal) => call<Validation>("/api/validation", { signal }),
+  admin: (country: string, level: number, signal?: AbortSignal) =>
+    call<AdminAreas>(`/api/admin?country=${encodeURIComponent(country)}&level=${level}`, { signal }),
   /** Full URL for a file download; the browser posts the form itself (see lib/download.ts). */
   exportUrl: () => `${API_URL}/api/export`,
 };
