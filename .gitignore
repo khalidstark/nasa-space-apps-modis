@@ -19,3 +19,7 @@ data/cache/
 data/admin/
 data/firms/
 dist/
+
+# Higgsfield raw outputs (processed copies live in frontend/public/media)
+design/higgsfield/out/
+design/higgsfield/review/

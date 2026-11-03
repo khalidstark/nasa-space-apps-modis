@@ -59,7 +59,7 @@ export default function Calendar({ data, selected, onSelect }: Props) {
                   key={c}
                   role="gridcell"
                   type="button"
-                  className={`cal-cell${month === selected ? " sel" : ""}${isPartial ? " partial" : ""}`}
+                  className={`cal-cell${month === selected ? " sel" : ""}${isPartial ? " partial" : ""}${max && v >= max * 0.6 ? " hot" : ""}`}
                   style={{ background: cellColor(v, max) ?? undefined, color: inkOn(v, max) }}
                   aria-label={label}
                   aria-selected={month === selected}

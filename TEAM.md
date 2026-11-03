@@ -42,19 +42,20 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - **Before the demo** (from the PR #24 review, frontend, Hamza's area): X23 share links with a searched place's outline can be too long to open: the outline goes in the URL as base64 JSON (search keeps up to 2,000 vertices) and Cloudflare refuses URLs over 32 KB (414). 1,000 vertices make 32 KB, Chukotka's 1,759 make 57 KB. Encode shapes compactly (polyline algorithm, 5 decimals: ~12 KB for 2,000 vertices) or put the place search in the link. Also, `b64url` spreads every byte as an argument (`String.fromCharCode(...bytes)`), close to Safari's ~65k limit for a 2,000-vertex shape (PR #29 review). Details: `docs/reviews/pr-24-u5-share.md`
 - X24 on-demand hotspots (from the PR #28 review, backend, Khalid's area): FIRMS is asked only when the stored points come back empty, so an area partly inside the stored coverage gets only that part's hotspots (silently), and a stored area's quiet month asks FIRMS for nothing. The demo regions are fine; an area across Egypt's or Chile's border isn't. Decide by what the stored points cover (the build's countries or bboxes) and fetch the rest. Details: `docs/reviews/pr-28-x10-on-demand.md`
 - X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (in `CHANGES-1.1.md`; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
-- **Open from the PR #1–#32 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: in `docs/method.md` since the PR #26 review; add both to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
+- **Open from the PR #1–#33 reviews** (details in `docs/reviews/`): 1.1 proposals: all in `contracts/CHANGES-1.1.md` now (PR #20 review); Khalid and Hamza go through it together · Method: the static mask drops a cell for all 25 years, and X22's Terra-only months: in `docs/method.md` since the PR #26 review; add both to the Method page's Limits at PR #34 (X15 rewrites the page before that; PR #25 review) · check on Nov 13 (NOAA-21's start date: it has no country files, so through the API) · after the stack merges (overpass `GROUP` platform names, test helper imports; the backend's hotspot, partial-month and `/nrt` filters read the MODIS threshold from the grid's metadata instead of using 30; data paths pasted into the backend's SQL, so a `'` in the data folder breaks every endpoint) · at PR #34: the README's CI sentence should say tests run on PRs and pushes to `main`, not every push (PR #14 review; the line can only change there without conflicts) · at PR #34 (from the PR #15 review): the start-up bundle download (up to 4 GB, again on every container recreate) must fit the VPS unit's `TimeoutStartSec=300` and health kill (90 s + 3 × 30 s), or keep the data on a volume; `render.yaml` is unused, remove it · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. X14 harmonization v2 from the literature — PR #32
-2. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33 (X15 cinematic UI, not listed here yet). Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
+1. X15 cinematic UI (Phase 5, started early) — PR #33
+2. I1 staging deploy + auto-deploy — PR #34 (Hamza). Stacked on PR #33. Before merging: remove the temporary branch trigger in `deploy.yml` (secrets are in)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X14 harmonization v2 from the literature — Khalid, Hamza (PR #32, merged Nov 3)
 - [x] X13 backend and pipeline bug fixes — Khalid, Hamza (PR #31, merged Nov 3)
 - [x] X12 explorer redesign — Khalid, Hamza (PR #30, merged Nov 3)
 - [x] X11 frontend fixes from an independent review — Khalid, Hamza (PR #29, merged Nov 3)
@@ -100,6 +101,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (34)
+- Did: reviewed PR #33 (`docs/reviews/pr-33-x15-cinematic-ui.md`). No code fixes. In headless Chromium the landing page renders the WebGL globe with no errors and respects reduced motion. It's heavy on first load (11.5 MB on desktop, 2.8 MB with reduced motion; phones get the 4K texture), so check it on the venue Wi-Fi. Added PR #33 to the In review list (it wasn't there). Merged `main` into PR #33.
+- Next: review PR #34 (I1 deploy, Hamza's) and add the static-mask and Terra-only limits to the Method page there.
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (33)
 - Did: reviewed PR #32 (`docs/reviews/pr-32-x14-harmonization-v2.md`). Fixed: after S-NPP's end, NOAA-20 (else NOAA-21) now stands for a month whenever it has data, so a quiet regional build can't fall back to S-NPP's last 2 days or to Aqua. NOAA-filled rows record `M0`, the model that converts them. Rebuilt the committed demo cache with the fixed pipeline (raw 2012 jump 4.6×, not 2.87×). X22 rechecked with M3: Terra-era Delta 0.71. Merged `main` into PR #32.
@@ -270,6 +276,19 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: Khalid OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 3 — Khalid (32)
+- Did: X15, Phase 5 UI polish started early because Khalid asked for it ("change all that UI with the help of Higgsfield": the fire planet, scroll interactivity, 3D models). The Oct 31 decision said polish waits for real data; that call is now Khalid's, so it is noted here, not changed in Decisions.
+  - **Globe:** a new three.js scene replaces globe.gl. A shader Earth (GIBS Blue Marble NG day, VIIRS Black Marble night, clouds, water glint, terminator, atmosphere) with bloom. The fires are **one real FIRMS week** (27 Oct to 3 Nov 2026, the public NRT 7-day files, cleaned like the pipeline): MODIS 58,127 vs VIIRS NOAA-20 300,095 detections (5.16×), Nile Delta 7 vs 88. City lights stay faint and cool so warm glows always mean fire. `scripts/globe-fires.mjs` rebuilds it; `lib/fires.test.ts` checks it against the printed numbers.
+  - **3D models:** Aqua and Suomi NPP from NASA 3D Resources (meshopt + WebP, 0.65 MB), on sun-synchronous orbits with scanning swaths that light up the fires under them. Terra's NASA model points to texture files that aren't published, so it is left out.
+  - **Landing story:** a sticky stage under 8 chapters. Hero, the week, a tracking shot on Aqua (MODIS), then Suomi NPP (VIIRS), the 2012 jump, the Delta. Then a scroll-scrubbed Higgsfield film dives from orbit into the Delta's straw fires and flies through the smoke into the light sections: steps with the Delta's mini calendar, the proof chart drawn on scroll, case films, portraits, FAQ, closing band.
+  - **Method:** the camera tracks Aqua, then Suomi NPP; drawings for pixel size, the MODIS detection floor and overpass times; scroll reveals.
+  - **Explorer:** restyled only (glass toolbar, the answer over a faint scene of the place, softer panels, glow on the heaviest months); behaviour unchanged.
+  - **Transitions:** every site button leaves through the smoke and the next page clears out of it (no wipes). Lenis smooth scroll + GSAP reveals on the story pages.
+  - **Higgsfield:** 8 Soul Cinema stills, a Kling 3.0 first/last-frame dive, 3 Kling 2.5 loops, **$1.42** of a $5 cap (`design/higgsfield/`). Every generated scene and portrait is labelled on the page, and the FAQ says what is real.
+  - Reduced motion and no-WebGL get still images; numbers are in the HTML. 60 fps headless; the scene drops resolution by itself when frames are slow. Checked at 1440 px and 390 px. 41 frontend tests, build clean.
+- Next: partner, this rewrites your area again; change anything you don't like. On Nov 13 rerun `node scripts/globe-fires.mjs` for a fresh week before the demo.
+- Broken / blocked: the backend wasn't running here (port 8000 is taken by another app), so the explorer was checked on the offline demo copy only.
 
 ### Nov 3 — Khalid (31)
 - Did: X14, harmonization v2, after a literature review (sources in `docs/method.md` §8).
