@@ -1,6 +1,6 @@
 # Grid contract
 
-Version 1.0.1 · 2026-11-03
+Version 1.0.2 · 2026-11-03
 
 One global grid that every product, query and export uses. The `cell_id` function must give identical results in Python (`pipeline/`, `backend/`) and TypeScript (`frontend/`); task F4 implements both with shared test vectors (§4).
 
@@ -31,7 +31,13 @@ cell_lon = -180 + (col + 0.5) / 10
 Rules:
 - Points exactly on a boundary belong to the cell to the north / east (that is what `floor` does).
 - `lat = 90` and `lon = 180` are clamped into the last row / column.
-- To avoid floating-point surprises (e.g. `30.1` stored as `30.099999…`), compute with `floor(round((lat + 90) * 10, 9))`. Same rule in TypeScript.
+- To avoid floating-point surprises (e.g. `30.1` stored as `30.099999…`), snap to 9 decimals before `floor`, in exactly these steps on 64-bit floats:
+  ```
+  x   = (lat + 90) * 10                 (lon: (lon + 180) * 10)
+  y   = round(x * 1e9)                  to the nearest integer; ties either way give the same cell
+  row = floor(y / 1e9)                  then clamp
+  ```
+  NumPy `np.round(x, 9)` and TypeScript `Math.round(x * 1e9) / 1e9` follow these steps. Python's `round(x, 9)` on a plain float does **not** (it rounds the exact decimal value), and gives a different cell for some points within about 5e-11° below an edge. FIRMS coordinates (5 decimals) are far from that zone, so this only matters for typed or computed coordinates.
 
 ## 3. Cell area
 
@@ -45,6 +51,8 @@ lat_top    = lat_bottom + 0.1
 Reference values: row 900 (equator) = 123.64 km², row 1200 (30°N) = 107.02 km².
 
 ## 4. Test vectors (both implementations must pass)
+
+The full set, with extra edge cases, is in [`grid-test-vectors.json`](grid-test-vectors.json), which both test suites read.
 
 | lat | lon | row | col | cell_id | cell_lat | cell_lon |
 |---|---|---|---|---|---|---|
@@ -81,5 +89,6 @@ The tile comes from the clamped cell, not from raw lat/lon, so `lat = 90` or `lo
 
 ## Changelog
 
+- 1.0.2 (2026-11-03): §2 spells out the exact rounding steps (multiply, round to an integer, divide), because "round to 9 decimals" was read two ways and the Python scalar disagreed with NumPy and TypeScript near cell edges. No cell changes for FIRMS 5-decimal coordinates. `grid-test-vectors.json` adds four near-edge cases.
 - 1.0.1 (2026-11-03): tile from the clamped cell row/col (§6), so lat 90 / lon 180 stay in 0..647; stratum examples use the Nile Delta tile (453, not 417).
 - 1.0 (2026-11-01): first version.
