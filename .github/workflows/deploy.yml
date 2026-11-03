@@ -8,9 +8,6 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-  # TEMPORARY: lets the I1 PR test the deploy before it merges. Remove before merging.
-  push:
-    branches: [hamza/i1-deploy]
 
 concurrency:
   group: deploy
