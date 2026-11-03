@@ -66,14 +66,27 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
   scene.add(light, new THREE.HemisphereLight(0x6a8fbf, 0x1a120c, 0.35));
 
   // ---- Earth -------------------------------------------------------------------------------
-  const loader = new THREE.TextureLoader();
+  // Maps decode off the main thread (decoding the 8K day map on upload froze it for ~380 ms) and
+  // upload as each arrives. Safari < 17 and Firefox < 98 ignore createImageBitmap's options
+  // (three's GLTFLoader checks the same), so they keep plain images.
+  const ua = navigator.userAgent, ver = (re: RegExp, none: number) => +(ua.match(re)?.[1] ?? none);
+  const bitmaps = typeof createImageBitmap === "function" && !(/^((?!chrome|android).)*safari/i.test(ua) && ver(/Version\/(\d+)/, 0) < 17)
+    && ver(/Firefox\/(\d+)/, 99) >= 98;
+  // WebGL ignores UNPACK_FLIP_Y for ImageBitmaps, so they're flipped while decoding instead.
+  const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" }) : new THREE.ImageLoader();
+  const loads: Promise<void>[] = [];
   const maxTex = renderer.capabilities.maxTextureSize;
   const big = !small && maxTex >= 8192 && window.innerWidth >= 1100;
-  const tex = (url: string, srgb: boolean) => {
-    const t = loader.load(url);
+  const tex = (url: string, srgb: boolean, wrap = true) => {
+    const t = new THREE.Texture();
+    t.flipY = !bitmaps;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    t.wrapS = THREE.RepeatWrapping;
+    if (wrap) t.wrapS = THREE.RepeatWrapping;
+    loads.push(new Promise((done) => loader.load(url, (img: ImageBitmap | HTMLImageElement) => {
+      if (!disposed) { t.image = img; t.needsUpdate = true; renderer.initTexture(t); } else (img as Partial<ImageBitmap>).close?.();
+      done();
+    }, undefined, () => done())));
     return t;
   };
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
@@ -81,9 +94,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => { resolveReady = r; });
-  const day = loader.load(big ? "/globe/earth-day-8k.jpg" : "/globe/earth-day-4k.jpg", () => { dayLoaded = true; });
-  day.colorSpace = THREE.SRGBColorSpace;
-  day.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const day = tex(big ? "/globe/earth-day-8k.jpg" : "/globe/earth-day-4k.jpg", true, false);
   let dayLoaded = false;
   const clouds = tex("/globe/earth-clouds-4k.jpg", false);
 
@@ -145,11 +156,14 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     uSun: { value: sun }, uGain: { value: 1 },
   };
   let fires: THREE.Points | null = null;
-  loadFires().then((f) => {
-    if (disposed) { f.geometry.dispose(); f.heat.dispose(); return; }
-    fires = new THREE.Points(f.geometry, new THREE.ShaderMaterial({ uniforms: fireU, vertexShader: S.fireVert, fragmentShader: S.fireFrag,
+  loadFires().then(async (f) => {
+    const pts = new THREE.Points(f.geometry, new THREE.ShaderMaterial({ uniforms: fireU, vertexShader: S.fireVert, fragmentShader: S.fireFrag,
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    fires.renderOrder = 2;
+    pts.renderOrder = 2;
+    // Upload and compile before it joins the scene, so no visible frame stalls on it.
+    if (!disposed) { renderer.initTexture(f.heat); await precompile(pts); }
+    if (disposed) { f.geometry.dispose(); f.heat.dispose(); pts.material.dispose(); return; }
+    fires = pts;
     scene.add(fires);
     earthU.uHeat.value = f.heat;
   }).catch(() => { /* the globe still works without the fire layer */ });
@@ -180,11 +194,18 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
         const mesh = m as THREE.Mesh;
         if (mesh.isMesh) {
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          mats.forEach((mat) => { const sm = mat as THREE.MeshStandardMaterial; if ("envMapIntensity" in sm) sm.envMapIntensity = 0.5; });
+          mats.forEach((mat) => {
+            const sm = mat as THREE.MeshStandardMaterial; if ("envMapIntensity" in sm) sm.envMapIntensity = 0.5;
+            // Upload its maps now, not in the frame that first shows the model.
+            Object.values(mat).forEach((v) => (v as THREE.Texture | null)?.isTexture && renderer.initTexture(v));
+          });
         }
       });
-      sats[i].rig.add(holder);
-      sats[i].model = holder;
+      precompile(holder).then(() => {
+        if (disposed) return;
+        sats[i].rig.add(holder);
+        sats[i].model = holder;
+      });
     });
   });
 
@@ -239,7 +260,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     return out;
   }
 
-  const basis = new THREE.Matrix4();
+  const basis = new THREE.Matrix4(), g = new THREE.Vector3(), q = new THREE.Vector3();
   function placeSat(s: Sat, scale: number, swathOpacity: number, time: number) {
     orbitPoint(s, s.u, s.pos, s.vel);
     s.up.copy(s.pos).normalize();
@@ -252,7 +273,6 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     // Swath fan
     const p = s.fanGeo.getAttribute("position") as THREE.BufferAttribute;
     const R = 8, C = 33;
-    const g = new THREE.Vector3(), q = new THREE.Vector3();
     for (let c = 0; c < C; c++) {
       const a = ((c / (C - 1)) * 2 - 1) * s.halfSwath;
       g.copy(s.up).multiplyScalar(Math.cos(a)).addScaledVector(s.side, Math.sin(a)).normalize().multiplyScalar(1.002);
@@ -328,8 +348,31 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  // Shader programs compile in parallel (KHR_parallel_shader_compile) instead of stalling the
+  // first frame that draws them. Programs depend on their target, so compile against the composer's.
+  function precompile(o: THREE.Object3D, into = scene) {
+    renderer.setRenderTarget(composer.readBuffer);
+    const done = renderer.compileAsync(o, camera, into);
+    renderer.setRenderTarget(null);
+    return done;
+  }
+  // Draw nothing until every map is up and every program is linked, the hidden ones too: the
+  // swath fans first showed mid-scroll and froze that frame for ~0.5 s compiling. The bloom
+  // pass's programs come along; the output pass's tiny one compiles on the first, unseen frame.
+  Promise.all(loads).then(async () => {
+    if (disposed || !day.image) return; // no day map, no globe (as before)
+    const quad = new THREE.PlaneGeometry(), post = new THREE.Scene();
+    [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial]
+      .forEach((m) => post.add(new THREE.Mesh(quad, m)));
+    await Promise.all([precompile(scene), precompile(post, post)]);
+    quad.dispose();
+    dayLoaded = true;
+  });
+
+  let cw = 1, ch = 1; // the canvas size, kept here so frames don't read layout
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    cw = canvas.clientWidth || 1; ch = canvas.clientHeight || 1;
     aspect = w / h;
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
@@ -363,6 +406,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
   let target = 0, p = 0, active = true, disposed = false, raf = 0, last = performance.now(), time = 0;
   let intro = 0, firstDrawn = false, slowFrames = 0;
   const cam: Cam = { pos: new THREE.Vector3(0, 0, 8), target: new THREE.Vector3(), up: Y.clone(), offX: 0, offY: 0 };
+  const heroOff = new THREE.Vector3(), heroDir = new THREE.Vector3(), heroQ = new THREE.Quaternion();
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function blend(list: ((p: number) => Look)[], x: number): Look {
@@ -401,11 +445,10 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     const heroW = preset === "landing" ? 1 - smooth(0.15, 0.8, p) : 0;
     const look = blend(keys[preset], p);
     if (heroW > 0.001) {
-      const off = llToVec(drag.lat * heroW + drag.my * 2 * heroW, 0, 1);
+      const off = llToVec(drag.lat * heroW + drag.my * 2 * heroW, 0, 1, heroOff);
       const r = look.pos.length();
-      const dir = look.pos.clone().normalize();
-      const q = new THREE.Quaternion().setFromAxisAngle(Y, (drag.lon - drag.mx * 2) * heroW * DEG);
-      dir.applyQuaternion(q);
+      const dir = heroDir.copy(look.pos).normalize();
+      dir.applyQuaternion(heroQ.setFromAxisAngle(Y, (drag.lon - drag.mx * 2) * heroW * DEG));
       dir.y += off.y * 0.5; dir.normalize();
       look.pos.copy(dir.multiplyScalar(r));
     }
@@ -422,8 +465,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     camera.position.copy(cam.pos);
     camera.up.copy(cam.up);
     camera.lookAt(cam.target);
-    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    camera.setViewOffset(w, h, -cam.offX * w, -cam.offY * h, w, h);
+    camera.setViewOffset(cw, ch, -cam.offX * cw, -cam.offY * ch, cw, ch);
     camera.near = Math.max(0.002, (cam.pos.length() - 1) * 0.2);
     camera.updateProjectionMatrix();
 
@@ -450,12 +492,13 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     renderer.toneMappingExposure = lerp(0.0, 1.0, Math.min(1, intro * 1.6));
     sats.forEach((s, i) => placeSat(s, look.satScale * (s.model ? 1 : 0), i === 0 ? look.swath0 : look.swath1, time));
 
+    if (!dayLoaded) return; // nothing to show yet, and drawing now would stall on the compiles
     composer.render(dt);
-    if (dayLoaded && !firstDrawn) { firstDrawn = true; resolveReady(); }
+    if (!firstDrawn) { firstDrawn = true; resolveReady(); }
 
     // Too slow? Drop resolution once.
     if (dt > 0.028) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
-    if (slowFrames > 45 && dpr > 1) { dpr = 1; slowFrames = 0; resize(); }
+    if (slowFrames > 30 && dpr > 1) { dpr = 1; slowFrames = 0; resize(); }
   }
   raf = requestAnimationFrame(frame);
   if (process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).__orbit = { renderer, scene, camera, cam, get p() { return p; }, get intro() { return intro; }, get active() { return active; }, get dayLoaded() { return dayLoaded; }, get time() { return time; } };
@@ -467,6 +510,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      loader.abort(); // maps still on their way
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
@@ -480,6 +524,8 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
           mat.dispose();
         });
       });
+      // Decoded bitmaps hold their pixels (128 MB for the 8K map) until closed.
+      [day, clouds, earthU.uNight.value, earthU.uWater.value].forEach((t) => (t.image as Partial<ImageBitmap> | null)?.close?.());
       pmrem.dispose();
       composer.dispose();
       renderer.dispose();

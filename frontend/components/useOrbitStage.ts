@@ -21,6 +21,9 @@ export function useOrbitStage(root: RefObject<HTMLElement | null>, canvas: RefOb
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const chapters = Array.from(section.querySelectorAll<HTMLElement>("[data-ch]"));
     let scene: OrbitScene | null = null, gone = false, raf = 0;
+    // Last frame's inputs and outputs: a frame where nothing moved does no work, and only changed styles are written.
+    let key = "", pStr = "", off: boolean | null = null;
+    const looks = chapters.map(() => "");
 
     if (still || !webglOk()) setMode("static");
     else {
@@ -28,6 +31,7 @@ export function useOrbitStage(root: RefObject<HTMLElement | null>, canvas: RefOb
         if (gone) return;
         try {
           scene = createOrbitScene(gl, preset);
+          key = ""; // the new scene needs its progress and active state on the next frame
           scene.ready.then(() => { if (!gone) setMode("live"); });
         } catch { setMode("static"); }
       });
@@ -35,33 +39,37 @@ export function useOrbitStage(root: RefObject<HTMLElement | null>, canvas: RefOb
 
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const vh = window.innerHeight, mid = vh * 0.5;
+      const vh = window.innerHeight, mid = vh * 0.5, rect = section.getBoundingClientRect();
+      const onStage = rect.bottom > 0 && rect.top < vh;
+      // Asleep only while the transition's smoke fully covers the page, not while it thickens or clears.
+      const covered = document.documentElement.classList.contains("warp-covered");
+      // Same scroll, viewport and warp as last frame, or still off screen: nothing to do (off screen this rect is all).
+      const k = onStage ? `${rect.top}|${rect.height}|${vh}|${window.innerWidth}|${covered}` : "off";
+      if (k === key) return;
+      key = k;
+      // Read every rect before any write, so the writes don't force a style recalc per chapter.
+      const rs = chapters.map((el) => el.getBoundingClientRect());
       // p = i + how far chapter i's middle has passed the screen's middle, in chapter heights.
       let p = 0;
-      for (let i = 0; i < chapters.length; i++) {
-        const r = chapters[i].getBoundingClientRect();
-        if (r.top <= mid) p = i + (mid - r.top) / r.height - 0.5;
-      }
+      rs.forEach((r, i) => { if (r.top <= mid) p = i + (mid - r.top) / r.height - 0.5; });
       p = Math.max(0, p);
-      const rect = section.getBoundingClientRect();
-      const onStage = rect.bottom > 0 && rect.top < vh;
-      if (!still) {
-        for (const el of chapters) {
-          const r = el.getBoundingClientRect();
-          const c = (r.top + r.height / 2 - mid) / (vh * 0.62);
-          const a = clamp(1.25 - Math.abs(c) * 1.15);
-          const inner = el.firstElementChild as HTMLElement | null;
-          if (inner) {
-            inner.style.opacity = String(a);
-            inner.style.transform = `translate3d(0, ${c * -26}px, 0)`;
-            inner.style.filter = a < 0.98 ? `blur(${(1 - a) * 6}px)` : "";
-          }
-        }
-      }
-      const r = onTick?.(p, onStage);
-      scene?.setActive(onStage && !(r && r.pause));
+      const res = onTick?.(p, onStage);
+      // The scene sleeps off screen, when the caller asks, and under the smoke of a page transition.
+      scene?.setActive(onStage && !covered && !(res && res.pause));
       scene?.setProgress(Math.min(maxP, p));
-      section.style.setProperty("--p", p.toFixed(3));
+      if (!still && onStage) {
+        rs.forEach((r, i) => {
+          const c = (r.top + r.height / 2 - mid) / (vh * 0.62);
+          const a = clamp(1.25 - Math.abs(c) * 1.15).toFixed(3), y = (c * -26).toFixed(1), look = `${a}|${y}`;
+          const inner = chapters[i].firstElementChild as HTMLElement | null;
+          // Opacity and lift only: a blur filter on the glass panels (backdrop-filter over WebGL) is very costly.
+          if (inner && looks[i] !== look) { looks[i] = look; inner.style.opacity = a; inner.style.transform = `translate3d(0, ${y}px, 0)`; }
+        });
+      }
+      const ps = p.toFixed(3);
+      if (ps !== pStr) { pStr = ps; section.style.setProperty("--p", ps); }
+      // Lets the CSS stop the stage's grain animation off screen.
+      if (off !== !onStage) { off = !onStage; section.toggleAttribute("data-offstage", off); }
     };
     raf = requestAnimationFrame(tick);
     return () => { gone = true; cancelAnimationFrame(raf); scene?.dispose(); };
