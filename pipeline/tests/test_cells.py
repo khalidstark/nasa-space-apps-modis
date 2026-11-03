@@ -36,10 +36,29 @@ def test_invalid_points_raise(v):
         cells.cell_ids([0.0, lat], [0.0, lon])
 
 
-@pytest.mark.parametrize("bad", [-1, cells.N_CELLS])
+@pytest.mark.parametrize("bad", [-1, cells.N_CELLS, 1.5, math.nan, True, "7"])
 def test_invalid_ids_raise(bad):
     with pytest.raises(ValueError):
         cells.cell_center(bad)
+
+
+def test_whole_number_ids_and_rows_accepted():
+    # Same as Number.isInteger in grid.ts: 12345.0 and numpy ints are fine.
+    assert cells.cell_center(12345.0) == cells.cell_center(np.int64(12345)) == cells.cell_center(12345)
+    assert cells.row_area_km2(900.0) == cells.row_area_km2(np.int32(900))
+
+
+@pytest.mark.parametrize("bad", [1.5, -1, cells.N_ROWS, math.nan])
+def test_invalid_rows_raise(bad):
+    with pytest.raises(ValueError):
+        cells.row_area_km2(bad)
+
+
+def test_month_checks():
+    assert cells.stratum_chain(30.1, 31.2, 10.0) == cells.stratum_chain(30.1, 31.2, np.int64(10))
+    for bad in [0, 13, 10.5, math.nan]:
+        with pytest.raises(ValueError):
+            cells.stratum_chain(30.1, 31.2, bad)
 
 
 @pytest.mark.parametrize("v", VECTORS["areas"], ids=lambda v: f"row{v['row']}")
@@ -60,7 +79,9 @@ def test_strata(v):
 
 def test_bounds_contain_center():
     for cid in [0, 3241800, 4325712, cells.N_CELLS - 1]:
-        w, s, e, n = cells.cell_bounds(cid)
+        b = cells.cell_bounds(cid)
+        w, s, e, n = b
+        assert (b.west, b.south, b.east, b.north) == (w, s, e, n)
         lat, lon = cells.cell_center(cid)
         assert w < lon < e and s < lat < n
         assert e - w == pytest.approx(0.1) and n - s == pytest.approx(0.1)
@@ -99,4 +120,19 @@ def test_scalar_matches_vector():
     lon = rng.integers(-18_000_000, 18_000_001, 200_000) / 1e5
     vec = cells.cell_ids(lat, lon)
     assert vec.dtype == np.int32
-    assert [cells.cell_id(a, b) for a, b in zip(lat, lon)] == vec.tolist()
+    # .tolist() gives plain Python floats; round() on np.float64 would use numpy's rounding.
+    assert [cells.cell_id(a, b) for a, b in zip(lat.tolist(), lon.tolist())] == vec.tolist()
+
+
+def test_scalar_matches_vector_near_edges():
+    # Points within ~5e-11° below an edge, where "round to 9 decimals" can be read
+    # several ways (grid.md §2). Scalar, vector and grid.ts must all follow the same steps.
+    rng = np.random.default_rng(7)
+    k_lat = rng.integers(1, cells.N_ROWS, 100_000)
+    k_lon = rng.integers(1, cells.N_COLS, 100_000)
+    off = rng.choice([5e-10, -5e-10, 1e-12, -1e-12], 100_000) + rng.uniform(-3e-13, 3e-13, 100_000)
+    lat = (k_lat + off) / 10 - 90
+    lon = (k_lon + off) / 10 - 180
+    vec = cells.cell_ids(lat, lon)
+    # .tolist() gives plain Python floats; round() on np.float64 would use numpy's rounding.
+    assert [cells.cell_id(a, b) for a, b in zip(lat.tolist(), lon.tolist())] == vec.tolist()

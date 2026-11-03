@@ -165,12 +165,28 @@ def test_messy_files_match_their_report(written):
         assert rep["rows_read"] - rep["rows_kept"] == sum(rep["dropped"].values())
         assert sum(rep["by_platform"].values()) == rep["rows_kept"]
         assert rep["dropped"] == MESSY_FAULTS
-        assert (df["satellite"] == "X9").sum() == 3
-        assert ((df["latitude"] == "95.0") | (df["longitude"] == "-200.0")).sum() == 3
-        assert (df["daynight"] == "X").sum() == 2
-        assert (df["frp"] == "").sum() == 3
-        key = ["satellite", "latitude", "longitude", "acq_date", "acq_time"]
-        assert df.duplicated(key).sum() == 5
+        _check_messy_counts(df, MESSY_FAULTS)
+
+
+def _before_platform_start(df):
+    plat = df["satellite"].map(platform_for)
+    known = plat.notna()
+    early = pd.Series(False, index=df.index)
+    early[known] = df.loc[known, "acq_date"] < plat[known].map(lambda p: p.start.isoformat())
+    return early
+
+
+def _check_messy_counts(df, faults):
+    # Counted in the file itself, so the report can't just echo MESSY_FAULTS.
+    assert (df["satellite"] == "X9").sum() == faults["unknown_platform"]
+    assert ((df["latitude"] == "95.0") | (df["longitude"] == "-200.0")).sum() == faults["bad_coords"]
+    assert df["acq_date"].isin(["2016-13-40", "2099-01-01"]).sum() == faults["bad_date"]
+    assert (df["frp"] == "-5.0").sum() == faults["bad_frp"]
+    assert (df["daynight"] == "X").sum() == faults["bad_daynight"]
+    assert _before_platform_start(df).sum() == faults["platform_out_of_range"]
+    assert (df["frp"] == "").sum() == 3
+    key = ["satellite", "latitude", "longitude", "acq_date", "acq_time"]
+    assert df.duplicated(key).sum() == faults["duplicate"]
 
 
 def test_alias_table_covers_contract():
@@ -187,3 +203,82 @@ def test_cli_rejects_bad_args(tmp_path):
         main(["--out", str(tmp_path), "--regions", "atlantis"])
     with pytest.raises(SystemExit):
         main(["--out", str(tmp_path), "--end", "2099-01-01"])
+
+
+# --- Review fixes (PR #3)
+
+def test_messy_counts_follow_the_fault_table(result, tmp_path, monkeypatch):
+    from almatafi.mock import generate as gen
+    faults = {**gen.MESSY_FAULTS, "unknown_platform": 4, "bad_coords": 5, "bad_date": 3, "bad_frp": 1}
+    monkeypatch.setattr(gen, "MESSY_FAULTS", faults)
+    df = result["MODIS"][result["MODIS"]["acq_date"].str[:4] == "2016"].reset_index(drop=True)
+    messy, report = gen.make_messy(df, "MODIS", np.random.default_rng(1))
+    assert report["dropped"] == faults
+    assert report["rows_read"] - report["rows_kept"] == sum(faults.values())
+    path = tmp_path / "m.csv"
+    messy.to_csv(path, index=False)
+    _check_messy_counts(pd.read_csv(path, dtype=str, keep_default_na=False), faults)
+
+
+@pytest.mark.parametrize("sensor", ["MODIS", "VIIRS"])
+def test_spelling_variants_keep_the_platform(result, sensor):
+    from almatafi.mock.generate import make_messy
+    df = result[sensor][result[sensor]["acq_date"].str[:4] == "2016"].reset_index(drop=True)
+    messy, _ = make_messy(df, sensor, np.random.default_rng(3))
+    head = messy.iloc[:len(df)]
+    changed = (head["satellite"] != df["satellite"]) & (head["satellite"] != "X9") \
+        & ~_before_platform_start(head)
+    assert changed.sum() >= 6
+    for raw, orig in zip(head.loc[changed, "satellite"], df.loc[changed, "satellite"]):
+        assert platform_for(raw).name == platform_for(orig).name, (raw, orig)
+
+
+def test_end_before_viirs_and_before_messy_year(tmp_path):
+    end = date(2011, 12, 31)
+    res = generate(seed=2026, end=end, regions=["rio-negro"])
+    assert res["VIIRS"].empty and list(res["VIIRS"].columns) == VIIRS_COLUMNS
+    manifest = write(res, tmp_path, seed=2026, end=end, messy_year=2016)
+    assert not (tmp_path / "messy").exists()
+    assert all(k.startswith(("modis/", "truth/")) for k in manifest["files"])
+
+
+def test_messy_year_with_too_few_rows_is_skipped(tmp_path):
+    from almatafi.mock.generate import messy_rows_needed
+    end = date(2012, 1, 25)
+    manifest = write(generate(seed=2026, end=end, regions=["california"]), tmp_path,
+                     seed=2026, end=end, messy_year=2012)
+    for k, v in manifest["files"].items():
+        if k.startswith("messy/"):
+            assert v["rows"] >= messy_rows_needed()
+
+
+def test_end_before_first_data_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        generate(seed=2026, end=date(2000, 10, 15), regions=["rio-negro"])
+    with pytest.raises(SystemExit):
+        main(["--out", str(tmp_path), "--end", "2000-10-15"])
+
+
+def test_rerun_removes_files_of_the_previous_run(tmp_path):
+    args = ["--out", str(tmp_path), "--regions", "rio-negro", "--messy-year", "0"]
+    main(args + ["--end", "2014-12-31"])
+    first = json.loads((tmp_path / "manifest.json").read_text())["files"]
+    gone = [k for k in first if "2014" in k]
+    assert gone and all((tmp_path / k).exists() for k in gone)
+    (tmp_path / "notes.txt").write_text("not ours")
+    main(args + ["--end", "2012-12-31"])
+    assert not any((tmp_path / k).exists() for k in gone)
+    assert (tmp_path / "notes.txt").exists()
+    listed = json.loads((tmp_path / "manifest.json").read_text())["files"]
+    on_disk = {str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*.csv*")}
+    assert on_disk == set(listed)
+
+
+def test_planted_events_check(result):
+    from almatafi.mock.checks import planted_events
+    got = {e["region"]: e for e in planted_events(result, END)}
+    assert got["nile-delta"]["month"] == "2026-10" and got["nile-delta"]["ok"]
+    assert got["rio-negro"]["month"] == "2026-07" and got["rio-negro"]["ok"]
+    # Another seed can bury the Nile Delta event in the noise; the check must say so.
+    weak = planted_events(generate(seed=2, end=END, regions=["nile-delta"]), END)
+    assert weak[0]["region"] == "nile-delta" and not weak[0]["ok"]
