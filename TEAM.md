@@ -32,17 +32,51 @@ _Proposed split; edit it together on day one._
 Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 
 ### To do
-- Phase 1 (Oct 31 → Nov 2): F2 F3 F4
-- Phase 2 (Nov 3 → Nov 8): D1 D2 D3 B1 B2 · U1 U2 U3 U4
-- Phase 3 (Nov 9 → Nov 12): H1 H2 H3 B3 · U5 U6 · I1
+- Phase 1 (Oct 31 → Nov 2): F2 (after Nov 13: it means real data)
+- Phase 3 (Nov 9 → Nov 12): I1  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-_(nothing)_
+- X15 contract text fixes from the PR #1 review (`contracts/` only, no code) — Claude, branch `claude/project-checkout-ijjqao`
+
+### In review (PR open, merge in this order)
+1. F1 data contract — PR #1
+2. F4 shared `cell_id` — PR #2
+3. D1 mock generator — PR #3
+4. D2 ingest → clean — PR #4
+5. D3 grid — PR #5
+6. B1 API skeleton + AOI parsing — PR #6
+7. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+8. H1 overpass alignment + strata — PR #8
+9. H2 conversion models + harmonized product — PR #9
+10. H3 validation + automatic model choice — PR #10
+11. B3a `/export` + `/validation` — PR #11
+12. B3b `/search` — PR #12
+13. B3c `/admin` — PR #13
+14. X1 CI (GitHub Actions + lockfiles) — PR #14
+15. X2 backend deploy setup (Docker + Render) — PR #15
+16. X3 demo-region cache — PR #16
+17. X4 mock fidelity (real FIRMS layout) — PR #17
+18. X5 FIRMS download tool — PR #18
+19. X6 `/nrt` live hotspots — PR #19
+20. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+21. F3 frontend skeleton (Next.js) — PR #21
+22. U1 + U3 + U4 explorer core — PR #22
+23. U2 map, drawing, place search — PR #23
+24. U5 exports, share link, offline fallback — PR #24
+25. U6 landing page + Method page — PR #25
+26. X8 submission drafts + docs/method.md — PR #26
+27. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+28. X10 on-demand hotspots outside stored areas — PR #28
+29. X11 frontend fixes from an independent review — PR #29
+30. X12 explorer redesign — PR #30
+31. X13 backend and pipeline bug fixes — PR #31
+32. X14 harmonization v2 from the literature — PR #32
+
+From PR #2 on, each PR is built on the one before it; after merging one, the next retargets to `main` by itself. PR #1 is separate (branched from `main`, touches only `contracts/`, `PLAN.md`, `TEAM.md`), so it can merge before or after #2.
 
 ### Done
-- [x] F1 data contract (`contracts/`) — Khalid (Nov 1), PR waiting for partner review
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
 ## Decisions
