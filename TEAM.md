@@ -42,41 +42,41 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - I1 staging deploy + auto-deploy on merge to `main` — Hamza (with Claude), branch `hamza/i1-deploy`. Backend: rootless Podman on Hamza's VPS behind a Cloudflare Tunnel; frontend: Cloudflare Workers static assets. Agreed with Khalid.
 
 ### In review (PR open, merge in this order)
-1. F4 shared `cell_id` — PR #2 (+ review fixes and grid contract 1.0.2, `main` merged in). Contract change and new `frontend/lib/` files: need the partner's OK
-2. D1 mock generator — PR #3
-3. D2 ingest → clean — PR #4
-4. D3 grid — PR #5
-5. B1 API skeleton + AOI parsing — PR #6
-6. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
-7. H1 overpass alignment + strata — PR #8
-8. H2 conversion models + harmonized product — PR #9
-9. H3 validation + automatic model choice — PR #10
-10. B3a `/export` + `/validation` — PR #11
-11. B3b `/search` — PR #12
-12. B3c `/admin` — PR #13
-13. X1 CI (GitHub Actions + lockfiles) — PR #14
-14. X2 backend deploy setup (Docker + Render) — PR #15
-15. X3 demo-region cache — PR #16
-16. X4 mock fidelity (real FIRMS layout) — PR #17
-17. X5 FIRMS download tool — PR #18
-18. X6 `/nrt` live hotspots — PR #19
-19. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
-20. F3 frontend skeleton (Next.js) — PR #21
-21. U1 + U3 + U4 explorer core — PR #22
-22. U2 map, drawing, place search — PR #23
-23. U5 exports, share link, offline fallback — PR #24
-24. U6 landing page + Method page — PR #25
-25. X8 submission drafts + docs/method.md — PR #26
-26. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
-27. X10 on-demand hotspots outside stored areas — PR #28
-28. X11 frontend fixes from an independent review — PR #29
-29. X12 explorer redesign — PR #30
-30. X13 backend and pipeline bug fixes — PR #31
-31. X14 harmonization v2 from the literature — PR #32
+1. D1 mock generator — PR #3 (+ review fixes and firms-input 1.0.1, `main` merged in)
+2. D2 ingest → clean — PR #4
+3. D3 grid — PR #5
+4. B1 API skeleton + AOI parsing — PR #6
+5. B2 `/calendar`, `/stats`, `/hotspots` — PR #7
+6. H1 overpass alignment + strata — PR #8
+7. H2 conversion models + harmonized product — PR #9
+8. H3 validation + automatic model choice — PR #10
+9. B3a `/export` + `/validation` — PR #11
+10. B3b `/search` — PR #12
+11. B3c `/admin` — PR #13
+12. X1 CI (GitHub Actions + lockfiles) — PR #14
+13. X2 backend deploy setup (Docker + Render) — PR #15
+14. X3 demo-region cache — PR #16
+15. X4 mock fidelity (real FIRMS layout) — PR #17
+16. X5 FIRMS download tool — PR #18
+17. X6 `/nrt` live hotspots — PR #19
+18. X7 OpenAPI snapshot + contract 1.1 proposals — PR #20
+19. F3 frontend skeleton (Next.js) — PR #21
+20. U1 + U3 + U4 explorer core — PR #22
+21. U2 map, drawing, place search — PR #23
+22. U5 exports, share link, offline fallback — PR #24
+23. U6 landing page + Method page — PR #25
+24. X8 submission drafts + docs/method.md — PR #26
+25. X9 Nov 13 runbook + build script (+ bootstrap cache fix) — PR #27
+26. X10 on-demand hotspots outside stored areas — PR #28
+27. X11 frontend fixes from an independent review — PR #29
+28. X12 explorer redesign — PR #30
+29. X13 backend and pipeline bug fixes — PR #31
+30. X14 harmonization v2 from the literature — PR #32
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] F4 shared `cell_id` + grid contract 1.0.2 — Khalid, Claude (PR #2, merged Nov 3). Contract 1.0.2 and the `frontend/lib/grid.ts` location still need Hamza's OK
 - [x] F1 data contract + X15 contract 1.0.1 text fixes — Khalid, Claude (PR #1, merged Nov 3)
 - [x] Private GitHub repo + README — Khalid (Oct 31)
 
@@ -92,6 +92,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 
 _Newest first. One entry per work session._
 
+### Nov 3 — Claude (3)
+- Did: reviewed PR #3 (14 findings, `docs/reviews/pr-03-d1-mock.md`). Fixed three crashes (`--end` before 2016, before 2012, before Nov 2000), stale CSVs surviving a rerun, messy fault counts and spelling variants; added a planted-event check (`almatafi/mock/checks.py`) that warns when a seed loses the demo story. The default output stays byte-identical except the two messy files. firms-input 1.0.1 fixes the generator path. Merged `main` into PR #3.
+- Next: Hamza OKs firms-input 1.0.1; Khalid looks at the fixes in his area (`pipeline/`); review PR #4 (D2 ingest).
+- Broken / blocked: nothing.
+
 ### Nov 3 — Claude (2)
 - Did: reviewed PR #2 (13 findings, `docs/reviews/pr-02-f4-cell-id.md`). Finding #16 was real: the Python scalar `cell_id` rounded differently from `cell_ids` and `grid.ts` within ~5e-11° below a cell edge. Fixed, and grid contract 1.0.2 spells out the exact rounding steps. Also: whole-number checks for cell ids, rows and months, `Bounds` named tuple, near-edge test vectors. Merged `main` into PR #2.
 - Next: partner OKs grid 1.0.2 and the `frontend/lib/grid.ts` location; review PR #3 (D1 mock generator).
@@ -101,6 +106,11 @@ _Newest first. One entry per work session._
 - Did: reviewed PR #1 (two passes, ~28 findings, each checked against the code at the top of the stack). Merged `main` into PR #1 to fix the TEAM.md conflict. X15: contract 1.0.1 fixes the wrong worked examples and brings the text in line with what the code already does. Added X16 and X17 to the Board. Wrote `docs/reviews/pr-01-f1-contracts.md` with the findings still to check, by PR.
 - Next: partner OKs the contract change; review PR #2 (F4 `cell_id`) and check finding #16 (Python vs TS rounding) there.
 - Broken / blocked: nothing. Note: the stack's later PRs don't include `contracts/*.md` (PR #2 was branched from `main`, not PR #1), but nothing conflicts.
+
+### Nov 2 — Khalid (2)
+- Did: D1. `python -m almatafi.mock` writes 26 years of FIRMS-format CSVs for 6 regions (875k rows, 75 MB, 6 s), plus truth tables, messy test files with their expected ingest report, and a manifest. Planted: Río Negro Jul 2026 outbreak, Nile Delta Oct 2026 above normal, S-NPP outage Jul–Aug 2022. Same seed gives byte-identical files. Also `almatafi/platforms.py` (timelines + satellite spellings) for D2 to reuse. 47 tests pass.
+- Next: D2 ingest → clean (target: reproduce `messy/expected_report.json` exactly), D3 grid.
+- Broken / blocked: the mock lives in `pipeline/almatafi/mock/`, not `pipeline/mock/` as PLAN §11 sketches, so it can be imported and tested.
 
 ### Nov 2 — Khalid
 - Did: F4. `pipeline/almatafi/cells.py` (cell id, centre, bounds, area, strata, plus a fast array version for pandas) and `frontend/lib/grid.ts` (same functions for the map). Both read the shared test vectors in `contracts/grid-test-vectors.json` and check every 5-decimal coordinate against exact integer maths. Python and TS agree on 2M random points.
