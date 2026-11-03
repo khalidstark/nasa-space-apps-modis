@@ -37,6 +37,25 @@ def test_outage_filled_by_noaa20_only_when_noaa20_is_complete():
     assert st.loc[(2022, 9), "origin"] == "observed_snpp"
 
 
+def test_after_snpp_stopped_noaa20_then_noaa21_carry_the_record():
+    """FIRMS: S-NPP data ceased on Nov 2, 2026. NOAA-20 fills; without it, NOAA-21."""
+    st = _status([("SNPP", 2026, 11, 2), ("NOAA20", 2026, 11, 30), ("NOAA21", 2026, 11, 30),
+                  ("NOAA21", 2026, 12, 31), ("SNPP", 2026, 10, 31), ("NOAA20", 2026, 10, 31)])
+    assert st.loc[(2026, 10), "origin"] == "observed_snpp"
+    assert st.loc[(2026, 11), "origin"] == "filled_noaa20"
+    assert st.loc[(2026, 12), "origin"] == "filled_noaa21"
+
+
+def test_after_snpp_stopped_a_partly_covered_noaa_month_still_stands_in():
+    """On a small area, coverage counts quiet days as gaps (X21), so NOAA-20 can look partial.
+    After S-NPP's end it must still stand for the month: not S-NPP's last 2 days, not Aqua."""
+    st = _status([("SNPP", 2026, 11, 2), ("NOAA20", 2026, 11, 10), ("Aqua", 2026, 11, 13),
+                  ("NOAA20", 2026, 12, 24), ("Aqua", 2026, 12, 31), ("NOAA21", 2027, 1, 5), ("Aqua", 2027, 1, 31)])
+    assert st.loc[(2026, 11), "origin"] == "filled_noaa20"
+    assert st.loc[(2026, 12), "origin"] == "filled_noaa20"
+    assert st.loc[(2027, 1), "origin"] == "filled_noaa21"
+
+
 def test_quiet_month_is_not_an_outage():
     # Both satellites "miss" a few days because nothing burned; that's not an S-NPP gap.
     st = _status([("SNPP", 2025, 7, 26), ("NOAA20", 2025, 7, 28)])
@@ -104,12 +123,19 @@ def test_mock_eras_and_planted_outage(mock):
     assert (others == "observed_snpp").all()
 
 
-@pytest.mark.parametrize("step,first", [("aqua_to_snpp", (2012, 2)), ("terra_to_aqua", (2002, 7)),
-                                        ("noaa20_to_snpp", (2018, 4))])
-def test_overlap_pairs(mock, step, first):
+@pytest.mark.parametrize("step,first,last", [("aqua_to_snpp", (2012, 2), (2022, 12)),
+                                             ("terra_to_aqua", (2003, 1), (2011, 12)),
+                                             ("noaa20_to_snpp", (2018, 4), (2026, 10)),
+                                             ("noaa21_to_snpp", (2023, 3), (2026, 10))])
+def test_overlap_pairs(mock, step, first, last):
+    """Each step is fitted only inside its window (Aqua's orbit drift after 2022, Terra on
+    Aqua's first full years)."""
     p = overlap_pairs(mock, "detections", step)
-    assert len(p) > 1000
-    assert (p["year"] * 12 + p["month"] >= first[0] * 12 + first[1]).all()
+    assert len(p) > 300
+    ym = p["year"] * 12 + p["month"]
+    assert (ym >= first[0] * 12 + first[1]).all() and (ym <= last[0] * 12 + last[1]).all()
+    assert (p["y_big"] <= p["y"]).all()
+    assert set(p.attrs["overlap_months"]) >= set(zip(p["year"], p["month"]))
     assert ((p["x"] > 0) | (p["y"] > 0)).all()
     if step.endswith("snpp"):
         # S-NPP outage months can't be used: a gap would look like "no fire".

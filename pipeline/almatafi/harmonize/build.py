@@ -16,8 +16,8 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from almatafi.harmonize.align import STEPS, Aligned, align, load, overlap_pairs
-from almatafi.harmonize.models import MODELS, fit, loyo, predict, scores
+from almatafi.harmonize.align import STEPS, VIIRS_STEPS, Aligned, align, load, overlap_pairs
+from almatafi.harmonize.models import MODELS, climatology_rows, fit, loyo, predict, scores, small_part, tile_totals
 from almatafi.harmonize import validate
 
 METRICS = ("detections", "fire_days")
@@ -43,6 +43,11 @@ MODELS_SCHEMA = pa.schema([
 ])
 
 
+def step_model(step: str, chosen: str) -> str:
+    """VIIRS → VIIRS steps are one instrument on two satellites: a plain ratio (M0)."""
+    return "M0" if step in VIIRS_STEPS else chosen
+
+
 def fit_all(aligned: Aligned, chosen: str) -> tuple[dict, list[dict]]:
     """Fit every (metric, step, model). r2_cv (leave-one-year-out, per stratum) for the chosen model."""
     fits, rows = {}, []
@@ -53,7 +58,7 @@ def fit_all(aligned: Aligned, chosen: str) -> tuple[dict, list[dict]]:
                 params = fit(pairs, model)
                 fits[(metric, step, model)] = params
                 r2 = {}
-                if model == chosen and len(params):
+                if model == step_model(step, chosen) and len(params):
                     cv = loyo(pairs, model)
                     for key, grp in cv.groupby(["daynight", "stratum_cv"]):
                         r2[key] = scores(grp["y"], grp["pred"])["r2"]
@@ -65,7 +70,7 @@ def fit_all(aligned: Aligned, chosen: str) -> tuple[dict, list[dict]]:
 
 
 def _params(p: pd.Series, model: str) -> dict:
-    if model == "M0":
+    if model in ("M0", "M3"):  # M3's small-fire climatology is per cell, not per stratum
         return {"k": round(float(p["k"]), 6)}
     if model == "M1":
         return {"a": round(float(p["a"]), 6), "b": round(float(p["b"]), 6), "s": round(float(p["s"]), 6)}
@@ -83,10 +88,12 @@ def apply(aligned: Aligned, fits: dict, model: str, metric: str) -> pd.DataFrame
     value[obs] = w.loc[obs, "SNPP"].to_numpy()
 
     for origin, step, source in [("filled_noaa20", "noaa20_to_snpp", "NOAA20"),
+                                 ("filled_noaa21", "noaa21_to_snpp", "NOAA21"),
                                  ("converted_aqua", "aqua_to_snpp", "Aqua")]:
         sel = (w["origin"] == origin).to_numpy()
         if sel.any():
-            value[sel], used = predict(fits[(metric, step, model)], model, w[sel], source)
+            m = step_model(step, model)
+            value[sel], used = predict(fits[(metric, step, m)], m, w[sel], source)
             stratum[sel] = used.to_numpy()
 
     terra = (w["origin"] == "converted_terra").to_numpy()
@@ -96,11 +103,38 @@ def apply(aligned: Aligned, fits: dict, model: str, metric: str) -> pd.DataFrame
         value[terra], used = predict(fits[(metric, "aqua_to_snpp", model)], model,
                                      rows.assign(aqua_equivalent=as_aqua), "aqua_equivalent")
         stratum[terra] = used.to_numpy()
+        w.loc[terra, "aqua_equivalent"] = as_aqua
 
+    out = w[["cell_id", "year", "month", "daynight", "origin"]].assign(value=value, stratum_id=stratum)
+    if model == "M3":
+        conv_months = aligned.status[aligned.status["origin"].isin(["converted_aqua", "converted_terra"])]
+        out = pd.concat([out, _climatology_only(w, fits[(metric, "aqua_to_snpp", "M3")], conv_months)],
+                        ignore_index=True)
     if metric == "fire_days":
-        dim = np.array([calendar.monthrange(y, m)[1] for y, m in zip(w["year"], w["month"])])
-        value = np.minimum(value, dim)
-    return w[["cell_id", "year", "month", "daynight", "origin"]].assign(value=value, stratum_id=stratum)
+        dim = np.array([calendar.monthrange(y, m)[1] for y, m in zip(out["year"], out["month"])])
+        out["value"] = np.minimum(out["value"].to_numpy(), dim)
+    return out
+
+
+def _climatology_only(w: pd.DataFrame, params: pd.DataFrame, conv_months: pd.DataFrame) -> pd.DataFrame:
+    """M3: converted months also get the small fires of cells where no platform saw anything,
+    including months where MODIS saw nothing at all in the data (then X = 0 everywhere)."""
+    empty = pd.DataFrame(columns=["cell_id", "year", "month", "daynight", "origin", "value", "stratum_id"])
+    if conv_months.empty:
+        return empty
+    conv = w[w["origin"].isin(["converted_aqua", "converted_terra"])]
+    if "aqua_equivalent" not in conv:
+        conv = conv.assign(aqua_equivalent=0.0)
+    src = conv.assign(src=np.where(conv["origin"] == "converted_aqua", conv["Aqua"], conv["aqua_equivalent"]))
+    months = sorted(zip(conv_months["year"].astype(int), conv_months["month"].astype(int)))
+    extra = climatology_rows(params, months, conv)
+    if extra.empty:
+        return empty
+    origin = {(int(y), int(m)): o for y, m, o in zip(conv_months["year"], conv_months["month"], conv_months["origin"])}
+    extra["origin"] = [origin[(y, m)] for y, m in zip(extra["year"], extra["month"])]
+    extra["value"] = small_part(params, extra, tile_totals(src, "src"))
+    extra["stratum_id"] = "climatology"
+    return extra[extra["value"] > 0]
 
 
 def harmonize(aligned: Aligned, fits: dict, model: str) -> pd.DataFrame:
@@ -119,7 +153,9 @@ def harmonize(aligned: Aligned, fits: dict, model: str) -> pd.DataFrame:
     out = out[(out["value"] > 0) | (out["value_fire_days"] > 0)].reset_index()
     observed = out["origin"] == "observed_snpp"
     out.loc[observed, "stratum_id"] = None
-    out["model"] = np.where(observed, None, model)
+    # NOAA-filled months are converted with M0 whatever model won (step_model), so say so.
+    filled = out["origin"].isin(["filled_noaa20", "filled_noaa21"])
+    out["model"] = np.where(observed, None, np.where(filled, step_model("noaa20_to_snpp", model), model))
     return out.sort_values(["year", "month", "cell_id"]).reset_index(drop=True)
 
 
@@ -162,8 +198,10 @@ def build(grid_dir: Path, out_dir: Path, reports: Path, model: str = "auto",
         "run_id": run_id, **meta,
         "rows": len(product),
         "months_by_origin": {k: int(v) for k, v in aligned.status["origin"].value_counts().items()},
-        "strata_used": int(converted["stratum_id"].nunique()),
-        "fallback_rows": int((~converted["stratum_id"].str.match(r"^t\d+-m\d\d$")).sum()),
+        # M3's climatology-only rows have no stratum of their own; they're counted apart.
+        "strata_used": int(converted.loc[converted["stratum_id"] != "climatology", "stratum_id"].nunique()),
+        "fallback_rows": int((~converted["stratum_id"].str.match(r"^t\d+-m\d\d$|^climatology$")).sum()),
+        "climatology_rows": int((converted["stratum_id"] == "climatology").sum()),
         "fitted": {f"{m}/{s}/{mod}": len(p) for (m, s, mod), p in fits.items()},
         "r2_by_model": {m: cv[m]["scores"]["r2"] for m in MODELS},
         "outputs": [str(out_dir / "harmonized_monthly.parquet"), str(out_dir / "models.parquet")],

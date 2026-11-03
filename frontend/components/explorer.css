@@ -163,3 +163,4 @@
 .pt.ln-harm { fill: var(--fire); }
 .plat-seg { flex-wrap: wrap; align-self: flex-start; }
 .plat-seg button { font-size: 13px; }
+@media (max-width: 640px) { .maplayers { bottom: 46px; } }

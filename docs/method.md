@@ -37,42 +37,74 @@ Every point falls in a 0.1° cell: `cell_id = row × 3600 + col`, where row = �
 
 ## 4. Harmonization (`harmonize/`)
 
-The target is **VIIRS S NPP equivalent** values.
+The target is **VIIRS S NPP equivalent** values. Version 2 (X14) follows the published work on these two sensors; the sources are in §8.
 
 ### 4.1 Who stands for each month
 
-- Months from Feb 2012 are observed by S NPP. NOAA 20 fills S NPP outages, after its own calibration to S NPP.
+- Months from Feb 2012 are observed by S NPP.
+- **S NPP gaps are filled by NOAA 20, else NOAA 21,** each after its own calibration to S NPP. S NPP stopped on Nov 2, 2026 (FIRMS FAQ), so every month after October 2026 is a gap and the record carries on through NOAA 20.
 - Months from Jul 2002 to Jan 2012 are Aqua, converted.
 - Months before Jul 2002 are Terra, converted to Aqua first.
+- Months no satellite observed are "not observed", never 0.
 
-### 4.2 Conversion steps
+### 4.2 Conversion steps and their windows
 
-There are three steps: Aqua → S NPP, Terra → Aqua and NOAA 20 → S NPP. Each is fitted on the months where both platforms observed. Day and night passes are fitted separately and then added.
+| Step | Fitted on | Why |
+|---|---|---|
+| Aqua → S NPP | Feb 2012 to Dec 2022 | Same overpass time. After 2022 Aqua's orbit drifts (last manoeuvre 2021), and the effect on fire products is still being studied (Giglio 2025) |
+| Terra → Aqua | 2003 to 2011 | Aqua's first full years before VIIRS, as GFED5 does for the Terra only months |
+| NOAA 20 → S NPP | Apr 2018 to Oct 2026 | Same instrument: a plain ratio |
+| NOAA 21 → S NPP | Mar 2023 to Oct 2026 | Same instrument: a plain ratio |
+
+Day and night passes are fitted separately and then added.
 
 ### 4.3 Strata
 
 Each fit is made per 10° tile × calendar month. Where a stratum has fewer than 30 overlap cell-months, it falls back to the tile across all months, then a latitude band × month, then global × month, then global.
 
-### 4.4 Models
+### 4.4 The MODIS detection floor (`grid.py`)
+
+MODIS needs more fire power than VIIRS to see a fire, and more off nadir, where its pixels grow to about 10 km². Its detection limit is linear in pixel area A (Sofiev and Kouznetsov 2026):
+
+- day: 4.44 × A + 0.52 MW
+- night: 4.43 × A + 1.01 MW
+
+A is the run's median MODIS pixel area (`scan` × `track`). VIIRS 375 m FRP is shared out over a fire's pixels (it comes from the 750 m band), so the floor is tested on clusters: same satellite, same overpass minute, same 0.02° box. Each grid row then has `detections_big` and `fire_days_big`, the part MODIS could have seen. For MODIS rows that is all of it.
+
+### 4.5 Models
 
 | Model | Formula |
 |---|---|
 | M0 ratio | VIIRS = k × MODIS, with k = ΣVIIRS ÷ ΣMODIS over the stratum's overlap |
 | M1 log linear | log(1 + VIIRS) = a + b × log(1 + MODIS) |
 | M2 quantile mapping | each MODIS value is mapped to the VIIRS value at the same quantile of the stratum |
+| **M3 split** | VIIRS = k × MODIS + small(c, m) × r |
 
-A mass factor keeps converted totals equal to the overlap totals, including the small fires MODIS can't see.
+M3 is new in v2:
+- **k** = Σ VIIRS above the floor ÷ Σ MODIS, per stratum: like for like fires.
+- **small(c, m)** is the cell's mean VIIRS count below the floor for that calendar month over the overlap years (years with nothing count as 0). These are the fires MODIS can't see.
+- **r** = (tile's MODIS count that month + 5) ÷ (its mean over the overlap + 5), clipped to 0.2 to 5. Small fires follow the year's activity; the 5 keeps quiet tiles from swinging on one or two hotspots.
+
+M0 to M2 can only put the small fires where MODIS happened to see something, so a quiet place before 2012 becomes a patchwork of zeros and spikes. M1 and M2 keep their totals with a mass factor; M0 has it built in.
 
 ## 5. Validation (`harmonize/validate.py`)
 
 | Test | Mock result |
 |---|---|
-| Leave one year out on the overlap, scored on 10° tile × month totals | R² 0.977 (M0), 0.971 (M2), 0.967 (M1); M0 is used |
+| Leave one year out on the overlap, scored on 10° tile × month totals | R² 0.976 (M3), 0.974 (M0), 0.968 (M2), 0.963 (M1); M3 is used |
+| Same, on 1° × month totals (a small area) | R² 0.968 (M3), 0.955 (M0), 0.944 (M2), 0.930 (M1) |
 | Break at 2012: mean yearly total after ÷ before | raw join 2.87×, harmonized 1.03× |
-| Pettitt change point test | raw p = 0.0003 (break), harmonized p = 0.92 (none) |
-| Against the known fires, per region (mock only) | raw join 1.7× to 11.7×, harmonized 0.97× to 1.06× |
+| Placebo break years 2005 and 2007 (inside the MODIS era), 2017 and 2020 (inside the VIIRS era) | harmonized 0.85× to 1.08×. The 2012 ratio (1.03×) is inside that natural range; the raw join (2.87×) is far outside it |
+| Pettitt change point test | raw p = 0.0003 (break), harmonized p = 0.85 (none) |
+| Against the known fires, per region (mock only) | raw join 1.7× to 11.7×, harmonized 0.95× to 1.08× |
+| Nile Delta before 2012 (mock), M3 vs M0 | false zero months 17 → 0; October's year to year spread 0.47 → 0.40 (VIIRS era: 0.37) |
 
-The build writes `validation.json` (served at `/api/validation`), 4 charts and `validation.md`.
+The build writes `validation.json` (served at `/api/validation`), 4 charts and `validation.md`. It also writes a season check: the share of each calendar month in the year, MODIS era against VIIRS era (mock: correlation 0.994, same peak month).
+
+**Considered, not done yet:**
+- Cloud and overpass normalization (Giglio 2006): FIRMS files carry no cloud information. It would need MOD14CMQ/MYD14CMQ.
+- Land cover strata (GFED5): this needs MCD12Q1.
+- Duplicate removal across overlapping swaths (Li 2018): FIRMS times are to the minute, so it can't be done exactly. Fire days are not affected.
 
 ## 6. Analytics (`backend/app/analytics.py`)
 
@@ -93,9 +125,21 @@ For an area and a month, the count is the sum of harmonized values over the cell
 
 ## 7. Limits
 
+- **M3's small fires come from the 2012 to 2022 average.** A month in those years is partly inside the small-fire part of every converted year before 2012, so a spike made of small fires is compared with a slightly raised pre-2012 baseline. The demo months (2026) are outside that window.
 - A hotspot is not a fire, and no hotspot is not proof of no fire: clouds, smoke and timing hide fires.
 - The calendar counts detections, not area burned.
 - **A static source's cell is left out for the whole record.** A cell flagged as a static source (gas flares, industry, volcanoes) is masked in every month from 2001 on, so a real fire in that cell is never counted.
 - **The first 18 months are Terra only (2001-01 → 2002-06).** Aqua starts in July 2002. Where Terra sees few fires, single Terra months are unreliable even when the period's total is right: in the Nile Delta, where fires burn in the afternoon after Terra's 10:30 pass, Terra sees 0–4 hotspots a month, and on the mock half of those months came out as 0 against the true fires. Read 2001 and early 2002 with care there.
 - The record sits on a 0.1° grid (about 10 km), so small areas are coarse.
 - The conversion is learned from the overlap years, so it assumes the relation between the sensors in a region and season was the same before 2012.
+
+## 8. Sources for the method
+
+- Schroeder et al. 2014, Remote Sensing of Environment 143, doi:10.1016/j.rse.2013.12.008
+- Li, Zhang, Kondragunta, Csiszar 2018, JGR Atmospheres 123, doi:10.1029/2017JD027823
+- Giglio et al. 2006, JGR Biogeosciences 111, doi:10.1029/2005JG000142
+- Chen et al. 2023 (GFED5), ESSD 15, doi:10.5194/essd-15-5227-2023
+- Chen et al. 2026 (GFED5NRT), ESSD 18, doi:10.5194/essd-18-7535-2026
+- Sofiev and Kouznetsov 2026, EGUsphere preprint, doi:10.5194/egusphere-2026-89 (we used the preprint's coefficients; check the final GMD version)
+- Giglio 2025, LANCE user group slides on Terra and Aqua orbit drift
+- MODIS C6/C6.1 and VNP14IMG user guides; FIRMS FAQ (S NPP end date)

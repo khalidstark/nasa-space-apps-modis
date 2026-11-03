@@ -211,6 +211,8 @@ def observe(region: Region, fire_days: pd.DataFrame, rng, end: date) -> dict[str
         scan_frac = rng.random((n_days, 2))
         jitter_min = rng.normal(0, 15, (n_days, 2))
         on = fire_days["day"].to_numpy() >= np.datetime64(plat.start, "D")
+        if plat.end is not None:  # S-NPP stopped on Nov 2, 2026
+            on &= fire_days["day"].to_numpy() <= np.datetime64(plat.end, "D")
 
         for j, (dn, local_h) in enumerate([("D", plat.day_pass), ("N", plat.night_pass)]):
             g = GROUP[(name, dn)]

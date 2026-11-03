@@ -27,6 +27,15 @@ STATIC_MIN_MONTHS = 6  # a cell is masked when type 2 shows up in this many dist
 # Volcanoes (type 1) and offshore flares (type 3) are rarer per cell but just as persistent.
 OTHER_MIN_MONTHS = 2
 
+# MODIS C6.1's FRP detection limit grows with pixel area A (km²): Dp = λ·A + μ MW, by pass
+# (Sofiev & Kouznetsov 2026, EGUsphere, doi:10.5194/egusphere-2026-89). A VIIRS fire whose
+# pixels add up to less than that is one MODIS would most likely have missed.
+MODIS_FLOOR = {"D": (4.44, 0.52), "N": (4.43, 1.01)}
+DEFAULT_MODIS_AREA_KM2 = 2.0   # typical MODIS pixel (scan × track) when the run has no MODIS
+# VIIRS splits a fire's FRP over its pixels, so the floor is tested on clusters: same
+# satellite, same overpass minute, same 0.02° box (about one MODIS pixel off nadir).
+CLUSTER_DEG = 0.02
+
 GRID_SCHEMA = pa.schema([
     ("cell_id", pa.int32()),
     ("year", pa.int16()),
@@ -36,6 +45,10 @@ GRID_SCHEMA = pa.schema([
     ("detections", pa.int32()),
     ("fire_days", pa.int16()),
     ("frp_sum", pa.float32()),
+    # X14: the part MODIS could have seen. MODIS rows: all of it. VIIRS rows: detections in
+    # fire clusters whose summed FRP reaches MODIS's detection floor (see MODIS_FLOOR).
+    ("detections_big", pa.int32()),
+    ("fire_days_big", pa.int16()),
 ])
 COVERAGE_SCHEMA = pa.schema([
     ("platform", pa.string()),
@@ -100,13 +113,37 @@ def keep_filter(modis_min_confidence: int) -> str:
     return "\n        AND ".join(filters(modis_min_confidence).values())
 
 
-def grid_monthly(con, modis_min_confidence: int) -> pa.Table:
+def modis_area(con, modis_min_confidence: int) -> float:
+    """Median MODIS pixel area of the kept points: the A in the detection floor."""
+    rows = con.sql(f"""SELECT MEDIAN(scan_km * track_km) FROM pts
+                       WHERE sensor = 'MODIS' AND {keep_filter(modis_min_confidence)}""").fetchall()
+    row = rows[0] if rows else None
+    return float(row[0]) if row and row[0] is not None else DEFAULT_MODIS_AREA_KM2
+
+
+def floors(area_km2: float) -> dict[str, float]:
+    return {dn: round(lam * area_km2 + mu, 3) for dn, (lam, mu) in MODIS_FLOOR.items()}
+
+
+def grid_monthly(con, modis_min_confidence: int, floor: dict[str, float] | None = None) -> pa.Table:
+    floor = floor or floors(DEFAULT_MODIS_AREA_KM2)
+    big = f"""(sensor = 'MODIS' OR cluster_frp >= CASE WHEN daynight = 'N' THEN {floor['N']}
+                                                     ELSE {floor['D']} END)"""
     return con.sql(f"""
+        WITH kept AS (
+            SELECT *, SUM(COALESCE(frp, 0)) OVER (
+                PARTITION BY platform, acq_datetime_utc,
+                             CAST(floor(lat / {CLUSTER_DEG}) AS BIGINT), CAST(floor(lon / {CLUSTER_DEG}) AS BIGINT)
+            ) AS cluster_frp
+            FROM pts WHERE {keep_filter(modis_min_confidence)}
+        )
         SELECT cell_id, year, month, platform, daynight,
                COUNT(*) AS detections,
                COUNT(DISTINCT CAST(acq_datetime_utc AS DATE)) AS fire_days,
-               SUM(frp) AS frp_sum
-        FROM pts WHERE {keep_filter(modis_min_confidence)}
+               SUM(frp) AS frp_sum,
+               COUNT(*) FILTER (WHERE {big}) AS detections_big,
+               COUNT(DISTINCT CAST(acq_datetime_utc AS DATE)) FILTER (WHERE {big}) AS fire_days_big
+        FROM kept
         GROUP BY ALL
         ORDER BY year, month, cell_id, platform, daynight
     """).to_arrow_table()
@@ -172,7 +209,9 @@ def build(clean: Path, out: Path, reports: Path, modis_min_confidence: int = 30)
 
     mask = static_mask(con)
     con.register("mask", mask)
-    grid = grid_monthly(con, modis_min_confidence)
+    area = modis_area(con, modis_min_confidence)
+    floor = floors(area)
+    grid = grid_monthly(con, modis_min_confidence, floor)
     cov = coverage(con)
 
     _write(mask, MASK_SCHEMA, out / "static_mask.parquet", data_version)
@@ -186,6 +225,7 @@ def build(clean: Path, out: Path, reports: Path, modis_min_confidence: int = 30)
         "run_id": run_id,
         "data_version": data_version,
         "modis_min_confidence": modis_min_confidence,
+        "modis_floor": {"pixel_area_km2": round(area, 3), "frp_mw": floor},
         "points": drop_counts(con, modis_min_confidence),
         "grid_rows": grid.num_rows,
         "cells_with_fire": int(pc.count_distinct(grid.column("cell_id")).as_py()),
