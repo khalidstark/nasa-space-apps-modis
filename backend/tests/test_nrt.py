@@ -177,3 +177,28 @@ def test_transaction_budget(tmp_path, fake):
     assert r.status_code == 503 and r.json()["error"]["code"] == "upstream_busy" and fake.calls == []
     now[0] += 601                                                   # the window has passed
     assert c.post("/api/nrt", json={"aoi": DELTA, "days": 1}).status_code == 200
+
+
+def test_thin_shape_with_a_huge_bbox_is_refused(tmp_path, fake):
+    """Small area, near-global bbox: FIRMS is queried by bbox, so this must not go out."""
+    sliver = {"type": "Polygon", "coordinates": [[[-170, -60], [170, 60], [170, 60.05], [-170, -59.95], [-170, -60]]]}
+    c, _ = _client(tmp_path, fake)
+    r = c.post("/api/nrt", json={"aoi": {"type": "polygon", "geometry": sliver}, "days": 1})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "too_large" and fake.calls == []
+    assert "bbox_area_km2" in r.json()["error"]["details"]  # the area itself passed; the bbox didn't
+
+
+def test_oversized_answer_is_cut_off(tmp_path, monkeypatch):
+    from app import nrt as nrt_module
+    monkeypatch.setattr(nrt_module, "MAX_BYTES", 1000)
+    big = FakeFirms({"MODIS_NRT": MODIS_HEAD + modis(30.8, 30.9) * 50})
+    c, _ = _client(tmp_path, big)
+    r = c.post("/api/nrt", json={"aoi": DELTA, "days": 1, "sensors": ["MODIS"]})
+    assert r.status_code == 502
+
+
+def test_cache_holds_only_points_inside_the_shape(tmp_path, fake):
+    c, app = _client(tmp_path, fake)
+    c.post("/api/nrt", json={"aoi": DELTA, "days": 7, "include_filtered": True})
+    (_, df, _), = app.state.firms.cache.values()
+    assert len(df) == 5 and df["lat"].between(30.5, 31.5).all()

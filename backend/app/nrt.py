@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from almatafi.grid import keep_filter
 from almatafi.ingest import FirmsFormatError, clean, read_firms_csv
 
-from app.aoi import LIMIT_POINTS_KM2, Aoi
+from app.aoi import LIMIT_POINTS_KM2, Aoi, geodesic_area_km2
 from app.errors import ApiError
 from app.meta import build_meta, now_utc
 from app.routes import _resolve, _today, feature
@@ -44,6 +44,8 @@ CACHE_MAX = 32               # answers can be tens of MB; the free host has 512 
 BUDGET = 1000                  # FIRMS transactions we allow ourselves per window (FIRMS allows 5,000)
 BUDGET_WINDOW_S = 10 * 60
 MAX_BYTES = 50 * 1024 * 1024
+# Largest FIRMS query box: 4× the AOI limit, so compact shapes always pass.
+MAX_BOX_KM2 = 4 * LIMIT_POINTS_KM2
 MODIS_MIN_CONFIDENCE = 30      # same as the grid build (almatafi.grid.build default)
 
 
@@ -104,15 +106,22 @@ class Firms:
     def _call(self, source: str, box, first: date, days: int) -> bytes:
         area = ",".join(f"{v:g}" for v in box)
         url = f"{FIRMS_API}/{self.key}/{source}/{area}/{days}/{first.isoformat()}"
+        failed = ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"})
         try:
-            r = self.client.get(url)
+            with self.client.stream("GET", url) as r:
+                if r.status_code != 200:
+                    log.warning("FIRMS %s %s: HTTP %s", source, first, r.status_code)
+                    raise failed
+                body = bytearray()
+                for chunk in r.iter_bytes():  # stop at the cap instead of downloading it all first
+                    body += chunk
+                    if len(body) > MAX_BYTES:
+                        log.warning("FIRMS %s %s: answer over %d bytes", source, first, MAX_BYTES)
+                        raise failed
         except httpx.HTTPError as e:
             log.warning("FIRMS %s %s: %s", source, first, type(e).__name__)
-            raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"}) from None
-        if r.status_code != 200 or len(r.content) > MAX_BYTES:
-            log.warning("FIRMS %s %s: HTTP %s, %d bytes", source, first, r.status_code, len(r.content))
-            raise ApiError(502, "upstream_error", "Live hotspots are unavailable right now.", {"upstream": "firms"})
-        return r.content
+            raise failed from None
+        return bytes(body)
 
     def fetch(self, geometry, sensors: list[str], days: int, today: date) -> tuple[pd.DataFrame, str]:
         """Clean points (all of them, unfiltered) for the AOI's boxes and the window. Cached."""
@@ -122,14 +131,23 @@ class Firms:
             if hit and hit[0] > self.clock():
                 self.cache.move_to_end(key)
                 return hit[1], hit[2]
+        query = boxes(geometry)
+        widest = max(geodesic_area_km2(shapely.box(*b)) for b in query)
+        if widest > MAX_BOX_KM2:
+            # A thin or diagonal shape can be small but have a near-global bbox, and FIRMS
+            # is queried by bbox: refuse rather than download everything inside it.
+            raise ApiError(422, "too_large", "This shape's bounding box is too large for live hotspots; "
+                           "draw a more compact area.", {"bbox_area_km2": round(widest), "limit_km2": MAX_BOX_KM2})
         calls = [(src, box, first, n) for s in sorted(set(sensors)) for src in SOURCES[s]
-                 for box in boxes(geometry) for first, n in windows(today, days)]
+                 for box in query for first, n in windows(today, days)]
         self._book(len(calls))
         frames = [self._parse(self._call(*c), c[0], today) for c in calls]
         frames = [f for f in frames if len(f)]
         df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
         if len(df):
             df = df.drop_duplicates("point_id")
+            # Only what's inside the shape is kept (and cached), not the whole bbox.
+            df = df[shapely.contains_xy(geometry, df["lon"].to_numpy(), df["lat"].to_numpy())].reset_index(drop=True)
         fetched_at = now_utc()
         with self.lock:
             self.cache[key] = (self.clock() + CACHE_TTL_S, df, fetched_at)
@@ -171,8 +189,7 @@ def nrt(body: NrtRequest, request: Request):
     aoi = _resolve(request, body.aoi, LIMIT_POINTS_KM2, "live hotspots")
     df, fetched_at = firms.fetch(aoi.geometry, body.sensors, body.days, _today(request))
     if len(df):
-        df = df[shapely.contains_xy(aoi.geometry, df["lon"].to_numpy(), df["lat"].to_numpy())]
-        if not body.include_filtered and len(df):
+        if not body.include_filtered:
             df = keep(df, request.app.state.data.root / "grid" / "static_mask.parquet")
         df = df.sort_values(["acq_datetime_utc", "point_id"], ascending=[False, True]).reset_index(drop=True)
     total = len(df)
