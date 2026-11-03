@@ -159,6 +159,8 @@ export default function MethodPage() {
             <div className="card"><h3>No hotspot ≠ no fire</h3><p>Clouds, thick smoke, small fires, or burning between satellite passes can all hide a fire.</p></div>
             <div className="card"><h3>Counts, not area burned</h3><p>The calendar shows how often an area was detected burning, not how many hectares burned.</p></div>
             <div className="card"><h3>Small areas are coarse</h3><p>The record lives on a 0.1° grid (about 10 km). Areas under four cells get a warning and the raw points.</p></div>
+            <div className="card"><h3>Static sources stay out</h3><p>A cell flagged again and again as a gas flare, industry or a volcano is left out in every month since 2001, so a real fire in that cell isn&apos;t counted either.</p></div>
+            <div className="card"><h3>2001 to mid-2002 is Terra only</h3><p>Aqua started in July 2002. Where Terra, passing at 10:30, sees few of the afternoon fires (the Nile Delta), single months before then are rough even when the total is right.</p></div>
           </div>
         </div>
 
