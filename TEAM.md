@@ -36,11 +36,14 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 3 (Nov 9 → Nov 12): (I1 in review)  (X = extra: X1 CI, X2 backend deploy setup, X3 demo-region cache)
 - Phase 4 (Nov 13 →): R1 R2 R3 R4 R5 R6
 - **Before Nov 13** (bugs from the PR #1 review, pipeline, Khalid's area): X16 archive (SP) and NRT copies of a hotspot both survive ingest, so overlap weeks double-count · X17 `data_version` is date-only, so two builds on one day share a version. Details: `docs/reviews/pr-01-f1-contracts.md`
-- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
+- **Before R3** (pipeline, Khalid's area): X18 memory at global scale: ingest holds a whole run in memory as text (~0.5–0.7 KB per row, so a global VIIRS year needs ~10–30 GB; ingest per file or in chunks), and the grid sorts and holds its whole output (~10⁸ rows) before writing (stream with DuckDB `COPY … TO`). Also build coverage from the global data, not the build's own detections (small builds show quiet days as unobserved). Details: `docs/reviews/pr-04-d2-ingest.md`, `pr-05-d3-grid.md`
+- **Before the demo** (from the PR #6 review, backend, Khalid's area): X19 API hardening: there's no request-size limit (a 40 MB body takes ~700 MB and the API is capped at 1 GB; refuse over 1 MB with 413). Areas with fewer than 4 cell centres test every cell in their bounding box (a thin sliver: 5 s, ~700 MB; test only cells along the edge). NaN or Infinity in a point or bbox, and any crash, give a plain-text 500 without CORS, so the site says "Can't reach the server". Details: `docs/reviews/pr-06-b1-api.md`
+- X20 small areas (PR #1 finding #7, contract rule): below 4 cell centres the API counts every cell the area touches, so a slightly bigger area can get a lower count (3 centres → 12 cells, 4 centres → 4 cells). Add the covered cells' area to `meta.aoi` (1.1 proposals, PR #20; backend, Khalid) and say it in the coarse warning (frontend, Hamza)
+- **Open from the PR #1–#6 reviews** (details in `docs/reviews/`): 1.1 proposals at PR #20 (`bad_value` incl. `instrument`, bad `acq_time` counted as `bad_date`, the MODIS confidence threshold, error codes 413 and 500) · Method page at PR #26 (the static mask drops a cell for all 25 years) · check on the first real file, Nov 13 (MODIS coordinate decimals, NOAA-20/21 start dates) · after the stack merges (overpass `GROUP` platform names, test helper imports) · rename one of the two X15s
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- PR #6 review fixes (polar circles, bbox across 180°, error details) and Board items from the review — Hamza, branch `claude/project-checkout-ijjqao`
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. B1 API skeleton + AOI parsing — PR #6 (+ review fixes, `main` merged in)
@@ -94,6 +97,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Hamza (7)
+- Did: reviewed PR #6 (13 findings, `docs/reviews/pr-06-b1-api.md`). Fixed: a circle around a pole keeps its true size (500 km at 86°N measured 3.6× too big as a polar cap); a shape in parts on both sides of 180° (Fiji, the Aleutians) gets a small crossing bbox, not a world-wide one; a JSON syntax error no longer names field "1"; 405 keeps the `Allow` header. PR #1 finding #7 confirmed and kept as the contract rule. Added X19 (API hardening: request-size limit, slow small-area fallback, plain-text 500s without CORS) and X20 (show the area small-area counts cover) to the Board, plus one line with the open items from the PR #1–#6 reviews. Merged `main` into PR #6.
+- Next: Khalid looks at the fixes in his area and picks up X19; review PR #7 (B2 `/calendar`, `/stats`, `/hotspots`) and check the `series.py` SQL paths there.
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (6)
 - Did: reviewed PR #5 (10 findings, `docs/reviews/pr-05-d3-grid.md`). Fixed: `data_version` picks the newest build by date (it picked `nrt-…` over a newer `archive-…`); folder names can't break the SQL; the grid records its MODIS confidence threshold; report and grid share one filter; the report and CLI warn about partly observed platform-months (96 on the full mock). Grid output is identical to before. X18 now also covers the grid's memory. Merged `main` into PR #5.
