@@ -61,3 +61,29 @@ Options: `--seed`, `--end YYYY-MM-DD` (default 2026-10-31; future dates refused)
 - `coverage.parquet`: days each platform observed per month. A day counts when the platform has any hotspot anywhere, before filtering. That's right on the global archive. On a small area, quiet days look unobserved, so build coverage from global data (or treat `observed_days ≥ 1` as "observed").
 
 The run report (`data/reports/grid_*.json`) says how many points each filter removed.
+
+## Harmonization
+
+### H1 · alignment and strata (`almatafi/harmonize/align.py`)
+
+- **Who stands for each month** (`month_status`), from the coverage table:
+
+  | Months | Origin |
+  |---|---|
+  | 2001-01 … 2002-06 | `converted_terra` |
+  | 2002-07 … 2012-01 | `converted_aqua` |
+  | 2012-02 onwards | `observed_snpp` |
+  | S-NPP outage | `filled_noaa20` |
+
+  NOAA-20 fills a month only when it observed ≥ 90% of the days **and** at least 15% more of them than S-NPP. A quiet day without fires isn't a gap. On the mock, this picks exactly the planted July–August 2022 outage.
+- **Side by side** (`wide`): one row per cell-month with a column per platform. `detections` keeps day and night apart. `fire_days` uses each platform's best pass.
+- **Strata:** every row carries its fallback chain from `grid.md` §6 (`t{tile}-m{MM}` → `t{tile}-mall` → `b{band}-m{MM}` → `g-m{MM}`), plus `g-mall` as a last resort. `assign_strata` picks the first one that has a fitted model.
+- **Overlap pairs** (`overlap_pairs`): what the models learn from.
+
+  | Step | Overlap from |
+  |---|---|
+  | `aqua_to_snpp` | 2012-02 |
+  | `terra_to_aqua` | 2002-07 |
+  | `noaa20_to_snpp` | 2018-04 |
+
+  The target platform must have observed ≥ 90% of the month.

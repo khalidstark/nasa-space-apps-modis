@@ -16,7 +16,7 @@ Nov 3, 2026. One automated review pass (14 findings). Each one was checked by ru
 | Messy year with fewer than 35 rows crashed | Fixed: that sensor-year is skipped. |
 | Spelling variants changed the platform (Aqua → Terra, NOAA-20 → S-NPP) | Fixed: each row gets another spelling of its own platform. The NOAA-20 out-of-range rows now also get a 2016 date, so they stay out of range in any messy year. |
 | `firms-input.md` gave the generator path as `pipeline/mock/` | Fixed: 1.0.1, text only. Contract change: needs both to agree. |
-| MODIS values written with 2 decimals (real files: 1) | Skipped: would change the default output. Check on the first real file (F2) and decide then. |
+| MODIS values written with 2 decimals (real files: 1) | Skipped: would change the default output. Checked Nov 3 on real 2010 files: brightness, FRP and scan have 1 decimal and coordinates up to 4. The mock's 2 decimals are harmless (ingest reads floats); kept. |
 | Rows sorted twice | Fixed: the per-region sort is gone (output identical). The repeated filter in `write()` is left, because X4 rewrites those lines. |
 | `GROUP` hard-codes platform names | Skipped: X4 edits the lines next to it, so changing it here would make PR #17 conflict. Do it after the stack is merged. |
 | truth `fire_days` means burning days, not the grid's `fire_days` | Documented in `truth_monthly`; not renamed, because H3 (`harmonize/validate.py`, PR #10) reads the column by this name. |
