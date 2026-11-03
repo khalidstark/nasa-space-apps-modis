@@ -38,7 +38,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- U6 landing page (globe) + Method page — Khalid, with Khalid's go-ahead
+- (nothing)
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
@@ -65,6 +65,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 22. U1 + U3 + U4 explorer core — PR #22
 23. U2 map, drawing, place search — PR #23
 24. U5 exports, share link, offline fallback — PR #24
+25. U6 landing page + Method page — PR #25
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself.
 
@@ -88,6 +89,18 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 3 — Khalid (24)
+- Did: U6.
+  - **Landing page** (mockup + PLAN §14.1):
+    - Hero with a globe.gl 3D globe over NASA Blue Marble (texture from GIBS in `public/img/`), showing the demo regions' real hotspots; it turns slowly unless reduced motion is on, and has a fallback without WebGL.
+    - "The problem" with the raw vs harmonized chart from `validation.json`.
+    - Three steps, the Río Negro case study and the Nile Delta story (each opens the explorer on its month), who it's for, and an FAQ.
+  - **Method page:** the three fixes, the pipeline, the validation numbers (R², break test, Pettitt), the series chart, the MODIS-vs-VIIRS scatter, the models table, the mock-truth table, the formulas, limits and sources.
+  - **Numbers in the HTML:** both pages read `public/cache/validation.json` at build time (PLAN §14.2), and say "mock data" until the data version is real.
+  - Checked at 1440 px and 390 px.
+- Next: I1 (deploy) needs Khalid's accounts (Render for the backend, Vercel for the frontend). Every pre-Nov 13 frontend task is in review.
+- Broken / blocked: the landing and method numbers come from mock data until `public/cache/` is rebuilt from real data.
 
 ### Nov 3 — Khalid (23)
 - Did: U5.
