@@ -38,7 +38,9 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- X12 explorer redesign (calendar first, plain verdict, reliable map) — Khalid (Claude), Nov 3
+- X13 backend and pipeline bug fixes from a review — Khalid (Claude), Nov 3
+- X14 harmonization v2 from the literature (scan angle, FRP floor, zero cells) — Khalid (Claude), Nov 3
 
 ### In review (PR open, merge in this order)
 1. F1 data contract — PR #1
