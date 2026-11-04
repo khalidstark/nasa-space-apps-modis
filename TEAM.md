@@ -49,11 +49,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - (nothing)
 
 ### In review (PR open, merge in this order)
-1. X25 animation jank and load freezes — Hamza (with Claude), PR #35
+- (nothing)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X25 animation jank and load freezes — Hamza (with Claude) (PR #35, merged Nov 3). Open: phone and Safari check; the ~290 ms 8K map upload at load (4K everywhere would remove it)
 - [x] I1 staging deploy + auto-deploy on merge to `main` — Hamza (PR #34, merged Nov 3). Live: https://almatafi.monitorthesituations.com, API https://almatafi-api.monitorthesituations.com. `deploy/README.md`
 - [x] X15 cinematic UI — Khalid, Hamza (PR #33, merged Nov 3)
 - [x] X14 harmonization v2 from the literature — Khalid, Hamza (PR #32, merged Nov 3)
@@ -102,6 +103,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 4 — Hamza (with Claude)
+- Did: checked X25 after PR #35 merged. `tests` and `deploy` passed on the merge commit (c3e857c). The live bundle has the new code (ImageBitmap decode, `compileAsync`, `warp-covered`, the explorer's delayed map). Headless check of the live site: the globe renders, and the explorer shows Nile Delta Oct 2026 = 589 from the live API with its map. X25 moved to Done.
+- Next: check the landing, Method and explorer on a phone and in Safari. Decide on the 8K day map (keep it, or 4K everywhere to drop the ~290 ms upload at load).
+- Broken / blocked: nothing.
 
 ### Nov 3 — Hamza (with Claude) (3)
 - Did: X25, a performance pass on the animations. Profiled a production build (in-app browser for frame timing, headless Chrome on the M2's GPU for causes). Scrolling was already a steady 60 fps; the jank was one-off freezes. Fixed, by area:
