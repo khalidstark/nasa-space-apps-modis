@@ -49,11 +49,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - (nothing)
 
 ### In review (PR open, merge in this order)
-- X26 4K day map everywhere + the "Open the calendar" transition feels slow and laggy — Hamza (with Claude) (PR #36)
+- (nothing)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X26 4K day map everywhere + "Open the calendar" transition fades — Hamza (with Claude) (PR #36, merged Nov 5). Open: Safari and phone check
 - [x] X25 animation jank and load freezes — Hamza (with Claude) (PR #35, merged Nov 3). Open: phone and Safari check; the ~290 ms 8K map upload at load (4K everywhere would remove it)
 - [x] I1 staging deploy + auto-deploy on merge to `main` — Hamza (PR #34, merged Nov 3). Live: https://almatafi.monitorthesituations.com, API https://almatafi-api.monitorthesituations.com. `deploy/README.md`
 - [x] X15 cinematic UI — Khalid, Hamza (PR #33, merged Nov 3)
@@ -103,6 +104,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 5 — Hamza (with Claude) (2)
+- Did: merged PR #36 and checked it live. `tests` and `deploy` passed on the merge commit (8d00aa9). On the live site the transition's class timeline is the new one (`warp-in` at 2 ms, covered at 823 ms, clear at 1,772 ms), the 8K map returns 404 and the 4K map is served. X26 moved to Done.
+- Next: Safari and phone check of the landing, Method and the transition.
+- Broken / blocked: nothing. Seen once on the live run: a 348 ms task about half a second after the smoke cleared, while MapLibre builds the map (no script attributed; the earlier live trace had 120 ms there). Not part of the transition.
 
 ### Nov 5 — Hamza (with Claude)
 - Did: X26, two things.
