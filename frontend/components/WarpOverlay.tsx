@@ -36,10 +36,12 @@ export default function WarpOverlay() {
       router.prefetch(href);
       Object.assign(s, { phase: "in", t0: performance.now(), x: x / window.innerWidth, y: y / window.innerHeight });
       setOn(true);
-      document.documentElement.classList.add("warping");
+      // warp-in: the page being left pushes in under the thickening smoke (globals.css).
+      document.documentElement.classList.add("warping", "warp-in");
       window.setTimeout(() => {
         // warp-covered: the smoke is opaque now, so the scenes underneath may stop drawing.
         s.phase = "hold";
+        document.documentElement.classList.remove("warp-in");
         document.documentElement.classList.add("warp-covered");
         router.push(href);
         // Same pathname (only the query changes): clear right away.

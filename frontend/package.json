@@ -14,7 +14,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test lib/*.test.ts",
+    "test": "node --test lib/*.test.ts lib/orbit/*.test.ts",
     "gen:api": "openapi-typescript ../contracts/openapi.json -o lib/api-types.ts --default-non-nullable false",
     "cache": "node scripts/copy-cache.mjs"
   },
