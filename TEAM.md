@@ -46,10 +46,10 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- X26 4K day map everywhere + the "Open the calendar" transition feels slow and laggy — Hamza (with Claude)
+- (nothing)
 
 ### In review (PR open, merge in this order)
-- (nothing)
+- X26 4K day map everywhere + the "Open the calendar" transition feels slow and laggy — Hamza (with Claude) (PR #36)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
@@ -109,7 +109,7 @@ _Newest first. One entry per work session._
   - **4K day map everywhere** (`lib/orbit/scene.ts`): the globe no longer picks the 8K map on screens 1100 px and wider, and the 8K file is gone (2.3 MB less to deploy). That was the last load freeze from X25 (~290 ms uploading it to the GPU); the globe is a touch less sharp up close on big screens.
   - **"Open the calendar" felt slow and laggy.** Traced the click in headless Chrome (M2 GPU, 60 fps, screenshots every 100–300 ms). The smoke cut in fully opaque on the first frame after the click, sat almost still for ~400 ms (its frame index eases in cubically), then cut out at the end; the explorer was drawn at 1.06 scale under the smoke and snapped to 1 when it went. Hard cuts and a still image read as lag. Cause: `drawSequence`'s `cover()` in `lib/orbit/sequence.ts` set `globalAlpha` itself, throwing away the overlay's fade (the helper was written for the scroll film, where alpha is 1). It now multiplies the caller's alpha (test added), so the smoke fades in over the first 0.8 s with the landing still visible under it and fades out over 0.9 s as the explorer appears. The push-in scale now applies only to the page being left (`html.warp-in`, set by `WarpOverlay`), so the arriving page is never scaled and nothing snaps. Measured after: smoke alpha 0 → 30 → 80 → 204 → 255 at 50, 300, 500, 650 and 780 ms, then 255 → 239 → 172 → 53 → 5 at 900, 1050, 1200, 1400 and 1600 ms; no frame over 40 ms and no long task in the whole transition (landing → explorer, Method → explorer; with the API answering and with the offline copy, where the data renders land inside the fade). Durations are unchanged (`IN_MS` 820, `OUT_MS` 900 in `WarpOverlay.tsx`): the pace is a design choice; try it, and shorten those two numbers if it still feels slow.
   - 47 frontend tests, lint, typecheck and build pass.
-- Next: review PR #PRNUM; check in Safari and on a phone. Seen, not changed: the explorer's JS (322 KB compressed) only downloads once the smoke is opaque (Next's prefetch doesn't fetch it), so a slow connection lengthens the opaque hold; the live API answers the explorer's six requests in 0.6–1.4 s warm and 3.3–3.8 s on a cold first hit (they queue on its 1 CPU), so the calendar fills a second or more after the smoke clears (Khalid's area); the explorer's brand link goes home without smoke, and the landing's three.js chunk costs ~200 ms of long tasks as it appears.
+- Next: review PR #36; check in Safari and on a phone. Seen, not changed: the explorer's JS (322 KB compressed) only downloads once the smoke is opaque (Next's prefetch doesn't fetch it), so a slow connection lengthens the opaque hold; the live API answers the explorer's six requests in 0.6–1.4 s warm and 3.3–3.8 s on a cold first hit (they queue on its 1 CPU), so the calendar fills a second or more after the smoke clears (Khalid's area); the explorer's brand link goes home without smoke, and the landing's three.js chunk costs ~200 ms of long tasks as it appears.
 - Broken / blocked: nothing. The one 433 ms freeze seen in the very first trace never came back in eight more runs.
 
 ### Nov 4 — Hamza (with Claude)
