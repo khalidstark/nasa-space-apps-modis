@@ -51,7 +51,10 @@ export function drawSequence(ctx: CanvasRenderingContext2D, seq: Sequence, t: nu
 function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number, zoom: number, alpha: number) {
   const s = Math.max(w / img.naturalWidth, h / img.naturalHeight) * zoom;
   const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-  ctx.globalAlpha = alpha;
+  // Multiplies the caller's alpha instead of replacing it: the page transition fades the
+  // smoke in and out through globalAlpha (overwriting it made the smoke cut in and out).
+  const base = ctx.globalAlpha;
+  ctx.globalAlpha = base * alpha;
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = base;
 }
