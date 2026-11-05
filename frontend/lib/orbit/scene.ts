@@ -66,7 +66,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
   scene.add(light, new THREE.HemisphereLight(0x6a8fbf, 0x1a120c, 0.35));
 
   // ---- Earth -------------------------------------------------------------------------------
-  // Maps decode off the main thread (decoding the 8K day map on upload froze it for ~380 ms) and
+  // Maps decode off the main thread (decoding the day map on upload froze it for ~380 ms) and
   // upload as each arrives. Safari < 17 and Firefox < 98 ignore createImageBitmap's options
   // (three's GLTFLoader checks the same), so they keep plain images.
   const ua = navigator.userAgent, ver = (re: RegExp, none: number) => +(ua.match(re)?.[1] ?? none);
@@ -75,8 +75,6 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
   // WebGL ignores UNPACK_FLIP_Y for ImageBitmaps, so they're flipped while decoding instead.
   const loader = bitmaps ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" }) : new THREE.ImageLoader();
   const loads: Promise<void>[] = [];
-  const maxTex = renderer.capabilities.maxTextureSize;
-  const big = !small && maxTex >= 8192 && window.innerWidth >= 1100;
   const tex = (url: string, srgb: boolean, wrap = true) => {
     const t = new THREE.Texture();
     t.flipY = !bitmaps;
@@ -94,7 +92,8 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
 
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => { resolveReady = r; });
-  const day = tex(big ? "/globe/earth-day-8k.jpg" : "/globe/earth-day-4k.jpg", true, false);
+  // 4K everywhere: the 8K map's upload to the GPU froze big screens for ~290 ms at load.
+  const day = tex("/globe/earth-day-4k.jpg", true, false);
   let dayLoaded = false;
   const clouds = tex("/globe/earth-clouds-4k.jpg", false);
 
@@ -524,7 +523,7 @@ export function createOrbitScene(canvas: HTMLCanvasElement, preset: Preset): Orb
           mat.dispose();
         });
       });
-      // Decoded bitmaps hold their pixels (128 MB for the 8K map) until closed.
+      // Decoded bitmaps hold their pixels (32 MB for the day map) until closed.
       [day, clouds, earthU.uNight.value, earthU.uWater.value].forEach((t) => (t.image as Partial<ImageBitmap> | null)?.close?.());
       pmrem.dispose();
       composer.dispose();
