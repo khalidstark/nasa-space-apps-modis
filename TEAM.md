@@ -46,7 +46,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- X26 4K day map everywhere + the "Open the calendar" transition feels slow and laggy — Hamza (with Claude)
 
 ### In review (PR open, merge in this order)
 - (nothing)
