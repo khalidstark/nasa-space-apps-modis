@@ -55,7 +55,7 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - Phase 5 UI polish (Higgsfield etc.) and Phase 6 submission: after the MVP checklist in PLAN.md §12
 
 ### In progress
-- (nothing)
+- X33 "Normal or not?" game + raw-vs-harmonized slider + phone overlap fixes — Khalid (with Claude), branch `khalid/x33-game-slider` (stacked on PR #37), started Nov 13. A quiz at `/play` built on our own data (the demo regions' months, the 2012 trap, FIRMS facts), lives as embers, a mascot slot for Khalid's sprite sheets; a drag slider that shows the raw join and the harmonized record on the same calendar (explorer and landing); the "Generated" tags removed (Khalid's call; the FAQ and submission keep the disclosure), which also fixes the overlaps on phones. The game goes against the Oct 31 "no gamification" decision: Khalid's call, noted here and in the Log; Decisions unchanged until Hamza agrees.
 
 ### In review (PR open, merge in this order)
 - X27 FIRMS gaps — Khalid (with Claude), PR #37 (`khalid/x27-firms-gaps`). Fetch through the area API clipped to each country, cloud correction on a mock cloud product, alert previews (no email), the day's image, smoke and pixel footprints on the map, KML export, FIRMS credits, the landing's still-image fallback. Touches `frontend/` (Hamza's area) at Khalid's request: Hamza, please review those parts
