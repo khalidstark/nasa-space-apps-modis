@@ -58,11 +58,12 @@ Task IDs and details are in `PLAN.md` §10. Move IDs between the lists below.
 - R1 real FIRMS download — Hamza (with Claude), Nov 13, at Hamza's call (R1 is Khalid's task; Khalid, don't start a second download, the files will be in Hamza's `data/raw/firms/`). Now: the yearly country files for Egypt, Argentina and Chile, 2000–2025, and the three full-resolution outlines. The API part (2026, NOAA-21, the NRT tail) waits for a `FIRMS_MAP_KEY` on Hamza's machine
 
 ### In review (PR open, merge in this order)
-- X33 "Normal or not?" game (v2: five chapters with Khalid's pixel-art characters) + the raw-vs-harmonized slider + phone overlap fixes + page connections — Khalid (with Claude), PR #38 (`khalid/x33-game-slider`), stacked on PR #37 (merge #37 first). Touches `frontend/` (Hamza's area) at Khalid's request. The game goes against the Oct 31 "no gamification" decision: Khalid's call; Decisions unchanged until Hamza agrees (suggested wording: an educational quiz on our real data is fine; no badges or leaderboards)
+- (nothing)
 
 Each PR is built on the one before it; after merging one, the next retargets to `main` by itself. Each one's TEAM.md Board edits will conflict with `main`; resolve by keeping `main`'s Board.
 
 ### Done
+- [x] X33 "Normal or not?" game (five chapters, Khalid's pixel-art characters, pixel theme) + the raw-vs-harmonized bar slider + phone overlap fixes + page connections — Khalid (with Claude) (PR #38, merged Nov 13 at Khalid's call, **not yet reviewed by Hamza**: Hamza, please look at `frontend/components/game/`, `CompareSlider.tsx` and the page links, and say whether the Oct 31 "no gamification" decision can change)
 - [x] X27 FIRMS gaps: country fetch through the area API, cloud correction on a mock cloud product, alert previews, day image, smoke and footprints on the map, KML export, FIRMS credits — Khalid (with Claude); reviewed and fixed by Hamza (with Claude) (PR #37, merged Nov 13). Open: Khalid to look at the review fixes in `pipeline/` and `backend/` (`docs/reviews/pr-37-x27-firms-gaps.md`); Safari and phone check
 - [x] X26 4K day map everywhere + "Open the calendar" transition fades — Hamza (with Claude) (PR #36, merged Nov 5). Open: Safari and phone check
 - [x] X25 animation jank and load freezes — Hamza (with Claude) (PR #35, merged Nov 3). Open: phone and Safari check; the ~290 ms 8K map upload at load (4K everywhere would remove it)
@@ -114,6 +115,11 @@ Each PR is built on the one before it; after merging one, the next retargets to 
 ## Log
 
 _Newest first. One entry per work session._
+
+### Nov 13 — Khalid (with Claude) (37)
+- Did: merged PR #38 (388f10e) at Khalid's call, after merging `main` (PR #37 and its review fixes) into the branch and resolving TEAM.md; all four checks passed on the merge. Hamza has not reviewed it; the Board says so. The deploy runs on this merge.
+- Next: Hamza's review of the game and the slider after the fact; the "no gamification" decision; after the real-data build, rerun `design/game/capture-maps.mjs` and the cache so the game's numbers are real.
+- Broken / blocked: nothing known.
 
 ### Nov 13 — Khalid (with Claude) (36)
 - Did: X33 v2, from Khalid's brief and his five pixel-art sprite sheets.
