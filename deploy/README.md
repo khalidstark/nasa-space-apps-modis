@@ -2,14 +2,14 @@
 
 | Part | Where | URL |
 |---|---|---|
-| Frontend (static export) | Cloudflare Workers, static assets only | https://almatafi.monitorthesituations.com · backup https://almatafi.hamzaosama5645.workers.dev |
+| Frontend (static export) | Cloudflare Workers: static assets, plus one function for `/api/wel3a` (Wel3a's chat, Workers AI) | https://almatafi.monitorthesituations.com · backup https://almatafi.hamzaosama5645.workers.dev |
 | Backend (FastAPI) | Hamza's VPS, rootless Podman, behind a Cloudflare Tunnel | https://almatafi-api.monitorthesituations.com |
 
 Health check: https://almatafi-api.monitorthesituations.com/api/health. If the API is down, the site still answers for the two demo regions from `frontend/public/cache/`, with a banner.
 
 ```
 merge to main ─▶ tests ─▶ deploy.yml ─┬─▶ frontend: next build ─▶ wrangler deploy ─▶ Cloudflare Workers
-                                      └─▶ backend: docker build ─▶ ghcr.io/khalidstark/almatafi-api:main
+                                      └─▶ backend: docker build ─▶ ghcr.io/hamza5645/almatafi-api:main
                                                                         ▲ pulled every 5 min
 VPS, user almatafi (rootless Podman) ───────────────────────────────────┘
   almatafi-api (no published port) ◀── almatafi-tunnel (cloudflared, outbound) ◀── Cloudflare
@@ -44,7 +44,7 @@ No secret value is in git. Everything below is Hamza's unless noted.
 `.github/workflows/deploy.yml` runs after the `tests` workflow passes on `main`:
 
 - **Frontend:** `npm run build` with `NEXT_PUBLIC_API_URL`, then `wrangler deploy`. Live in about a minute.
-- **Backend:** builds `backend/Dockerfile` on GitHub and pushes `ghcr.io/khalidstark/almatafi-api:main` (plus `:sha-<commit>`). The VPS checks GHCR every 5 minutes and swaps in a new image. If the new one doesn't answer `/api/health`, Podman rolls back to the previous one.
+- **Backend:** builds `backend/Dockerfile` on GitHub and pushes `ghcr.io/hamza5645/almatafi-api:main` (plus `:sha-<commit>`). The VPS checks GHCR every 5 minutes and swaps in a new image. If the new one doesn't answer `/api/health`, Podman rolls back to the previous one.
 
 GitHub never connects to the VPS; the VPS pulls. Repo secrets: `CLOUDFLARE_API_TOKEN` (Workers deploys on monitorthesituations.com only) and `CLOUDFLARE_ACCOUNT_ID`. Run it by hand: Actions → deploy → Run workflow.
 
@@ -79,7 +79,7 @@ $A podman auto-update --dry-run                              # is there a newer 
 $A nano /home/almatafi/.config/almatafi/api.env               # settings, then restart
 ```
 
-**Roll back by hand** to a known commit: `$A podman pull ghcr.io/khalidstark/almatafi-api:sha-<commit>`, `$A podman tag ghcr.io/khalidstark/almatafi-api:sha-<commit> ghcr.io/khalidstark/almatafi-api:main`, then restart. The next auto-update moves it forward again if `main` has a newer image.
+**Roll back by hand** to a known commit: `$A podman pull ghcr.io/hamza5645/almatafi-api:sha-<commit>`, `$A podman tag ghcr.io/hamza5645/almatafi-api:sha-<commit> ghcr.io/hamza5645/almatafi-api:main`, then restart. The next auto-update moves it forward again if `main` has a newer image.
 
 ### Install from scratch
 
@@ -89,11 +89,11 @@ $A nano /home/almatafi/.config/almatafi/api.env               # settings, then r
 4. GHCR login: `$A podman login ghcr.io --authfile /home/almatafi/.config/containers/auth.json -u <github user>` with a classic token that has only `read:packages`.
 5. Fill in `api.env`, then run `sh install.sh` again.
 
-Without the GHCR image (before the first workflow run), build it on the VPS under a memory cap and tag it as `ghcr.io/khalidstark/almatafi-api:main`:
+Without the GHCR image (before the first workflow run), build it on the VPS under a memory cap and tag it as `ghcr.io/hamza5645/almatafi-api:main`:
 
 ```sh
 $A systemd-run --user --unit=almatafi-build --collect -p MemoryMax=1200M -p CPUQuota=150% \
-  --working-directory=/home/almatafi/src podman build -f backend/Dockerfile -t ghcr.io/khalidstark/almatafi-api:main .
+  --working-directory=/home/almatafi/src podman build -f backend/Dockerfile -t ghcr.io/hamza5645/almatafi-api:main .
 ```
 
 ## Frontend by hand
@@ -104,11 +104,13 @@ NEXT_PUBLIC_API_URL=https://almatafi-api.monitorthesituations.com npm run build
 npx wrangler@4.156.2 deploy
 ```
 
+The Worker has an `ai` binding, a rate limit binding (50 questions a minute per visitor) and a Durable Object that counts the whole site's answers for the day (`frontend/wrangler.jsonc`). After 800 answers in a UTC day the chat says it is done for today (`DAILY_ANSWERS` in `frontend/lib/wel3a-chat.ts`); the first deploy creates the object (migration `v1`). Workers AI is billed to the Cloudflare account: about 12 neurons per answer, 10,000 free a day; past that, a Free plan refuses (the chat says it can't answer) and a Paid plan charges $0.011 per 1,000 neurons. To try the function locally: `npm run build && npx wrangler@4.156.2 dev` (it calls the real Workers AI, so wrangler must be logged in).
+
 `output: "export"` means `npm start` no longer works; use `npm run dev` locally, or serve `out/`.
 
 ## Real data (Nov 13)
 
-Set `ALMATAFI_DATA_URL` and `ALMATAFI_DATA_SHA256` in `api.env` and restart (`docs/runbook.md`). The bundle is downloaded again whenever the container is recreated, including after each auto-update; a data volume to avoid that is a decision for R2/R3.
+The real data is a folder on the VPS, `~almatafi/almatafi-data/`, mounted over the image's mock data (`Volume=` in `almatafi-api.container`), so auto-updates keep it. To replace it: build with `scripts/build-data.sh real` (or the parts of it), copy `data/{clean,grid,harmonized,validation,clouds,admin,cache,reports}` to a new folder on the VPS, swap the folder in, and restart the API. `ALMATAFI_DATA_URL` (a bundle over https, `docs/runbook.md`) still works and is installed into the mounted folder at start-up; leave it empty with the volume.
 
 ## Troubleshooting
 
