@@ -189,7 +189,6 @@ def observe(region: Region, fire_days: pd.DataFrame, rng, end: date) -> dict[str
     first = np.datetime64(SIM_START, "D")
     n_days = (np.datetime64(end, "D") - first).astype(int) + 2
     day_idx = (fire_days["day"].to_numpy().astype("datetime64[D]") - first).astype(int)
-    month = fire_days["day"].dt.month.to_numpy()
 
     # Clouds per day and overpass group, more of them outside the fire season.
     season = np.asarray(region.season) / max(region.season)
