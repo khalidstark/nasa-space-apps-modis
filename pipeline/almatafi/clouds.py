@@ -261,7 +261,7 @@ def _get(url: str, retries: int = 4) -> bytes:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=60, context=_SSL) as r:  # noqa: S310 (fixed https host)
                 return r.read()
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError):
             if attempt == retries:
                 raise
             time.sleep(1.5 * 2 ** attempt)
@@ -279,7 +279,6 @@ def build_gibs(cmg_ids: np.ndarray, first: tuple[int, int], last: tuple[int, int
     want = set(int(i) for i in np.unique(np.asarray(cmg_ids, dtype=np.int64)))
     if only is not None:
         want &= only
-    boxes = [WORLD]
     end = date(last[0], last[1], 1) + timedelta(days=32)
     end = min(date(end.year, end.month, 1) - timedelta(days=1), date.today())
     jobs = []
