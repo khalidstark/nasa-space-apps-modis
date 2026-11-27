@@ -244,7 +244,6 @@ def test_cloud_correction_never_mixes_corrected_and_uncorrected_months(tmp_path)
 
 def test_exports_follow_the_cloud_correction(tmp_path):
     """The file has the numbers on the screen, and its value column says they are corrected."""
-    import rasterio
     from rasterio.io import MemoryFile
     c = _harmonized_client(tmp_path)
     _clouds(tmp_path, [(cells.cell_id(30.55, 31.05), 2010, 10, "Aqua", 0.5)])
