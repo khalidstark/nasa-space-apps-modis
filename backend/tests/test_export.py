@@ -3,10 +3,8 @@ import io
 import json
 from datetime import date
 
-import numpy as np
 import pandas as pd
 import pytest
-import rasterio
 from fastapi.testclient import TestClient
 from rasterio.io import MemoryFile
 
